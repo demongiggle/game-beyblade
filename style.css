@@ -1,0 +1,267 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: 'Microsoft JhengHei', 'PingFang TC', sans-serif;
+    overflow: hidden;
+}
+
+#game-container {
+    position: relative;
+    width: 900px;
+    height: 700px;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 0 50px rgba(0, 150, 255, 0.3), 
+                0 0 100px rgba(0, 100, 200, 0.2);
+}
+
+#gameCanvas {
+    display: block;
+    background: radial-gradient(ellipse at center, #2d5a87 0%, #1a3a5c 50%, #0d1f33 100%);
+    border-radius: 20px;
+}
+
+/* 覆蓋層樣式 */
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+    backdrop-filter: blur(5px);
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* 標題樣式 */
+h1 {
+    font-size: 3em;
+    color: #fff;
+    text-shadow: 0 0 20px #00aaff, 0 0 40px #0066cc;
+    margin-bottom: 40px;
+    animation: glow 2s ease-in-out infinite alternate;
+}
+
+h2 {
+    font-size: 2.5em;
+    color: #fff;
+    text-shadow: 0 0 15px #00aaff;
+    margin-bottom: 30px;
+}
+
+h3 {
+    font-size: 1.5em;
+    color: #88ccff;
+    margin-bottom: 15px;
+}
+
+@keyframes glow {
+    from { text-shadow: 0 0 20px #00aaff, 0 0 40px #0066cc; }
+    to { text-shadow: 0 0 30px #00ccff, 0 0 60px #0088ff; }
+}
+
+/* 按鈕樣式 */
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.menu-btn {
+    padding: 15px 50px;
+    font-size: 1.3em;
+    font-family: inherit;
+    background: linear-gradient(135deg, #0066cc 0%, #004499 100%);
+    color: #fff;
+    border: 2px solid #00aaff;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+}
+
+.menu-btn:hover {
+    background: linear-gradient(135deg, #0088ff 0%, #0066cc 100%);
+    transform: scale(1.05);
+    box-shadow: 0 0 20px rgba(0, 170, 255, 0.5);
+}
+
+/* 操作說明 */
+.help-content {
+    display: flex;
+    gap: 40px;
+    margin-bottom: 30px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.player-help, .game-rules {
+    background: rgba(0, 100, 200, 0.2);
+    padding: 20px 30px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 170, 255, 0.3);
+}
+
+.player-help p, .game-rules p {
+    color: #ccc;
+    margin: 8px 0;
+    font-size: 1.1em;
+}
+
+.player-help strong {
+    color: #ffcc00;
+    background: rgba(255, 204, 0, 0.2);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-right: 5px;
+}
+
+/* 發射畫面 */
+#launch-instruction {
+    font-size: 1.5em;
+    color: #ffcc00;
+    margin-bottom: 20px;
+    animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+#launch-power {
+    width: 300px;
+    height: 30px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 2px solid #00aaff;
+    border-radius: 15px;
+    overflow: hidden;
+    margin-top: 20px;
+}
+
+#power-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #00ff00 0%, #ffff00 50%, #ff0000 100%);
+    transition: width 0.05s;
+}
+
+/* HUD 樣式 */
+#hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 15px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.player-hud {
+    background: rgba(0, 0, 0, 0.6);
+    padding: 10px 15px;
+    border-radius: 10px;
+    border: 2px solid;
+    min-width: 200px;
+}
+
+#p1-hud {
+    border-color: #0088ff;
+}
+
+#p2-hud {
+    border-color: #ff4444;
+}
+
+.player-name {
+    font-size: 1.2em;
+    font-weight: bold;
+    margin-bottom: 8px;
+    color: #fff;
+}
+
+.spin-bar {
+    width: 100%;
+    height: 20px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.spin-fill {
+    height: 100%;
+    width: 100%;
+    transition: width 0.1s;
+}
+
+#p1-spin {
+    background: linear-gradient(90deg, #0066ff, #00ccff);
+}
+
+#p2-spin {
+    background: linear-gradient(90deg, #ff4444, #ff8844);
+}
+
+.score {
+    font-size: 2em;
+    font-weight: bold;
+    color: #ffcc00;
+    text-align: center;
+    margin-top: 5px;
+    text-shadow: 0 0 10px rgba(255, 204, 0, 0.5);
+}
+
+.round-info {
+    background: rgba(0, 0, 0, 0.6);
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: 2px solid #ffcc00;
+}
+
+#round-number {
+    font-size: 1.3em;
+    color: #ffcc00;
+    font-weight: bold;
+}
+
+/* 結果畫面 */
+#round-result, #game-result {
+    animation: bounce 0.5s ease;
+}
+
+@keyframes bounce {
+    0% { transform: scale(0); }
+    50% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+
+#round-score, #final-score {
+    font-size: 1.5em;
+    color: #ccc;
+    margin-bottom: 30px;
+}
+
+#game-end-screen .menu-btn {
+    margin: 10px;
+}

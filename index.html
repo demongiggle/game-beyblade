@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>戰鬥陀螺大對戰</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- 開始選單 -->
+        <div id="menu-screen" class="overlay">
+            <h1>⚔️ 戰鬥陀螺大對戰 ⚔️</h1>
+            <div class="menu-buttons">
+                <button id="btn-pvp" class="menu-btn">👥 雙人對戰</button>
+                <button id="btn-pve" class="menu-btn">🤖 對戰 AI</button>
+                <button id="btn-help" class="menu-btn">📖 操作說明</button>
+            </div>
+        </div>
+        
+        <!-- 操作說明 -->
+        <div id="help-screen" class="overlay hidden">
+            <h2>📖 操作說明</h2>
+            <div class="help-content">
+                <div class="player-help">
+                    <h3>🔵 玩家 1</h3>
+                    <p><strong>W</strong> - 向上移動</p>
+                    <p><strong>S</strong> - 向下移動</p>
+                    <p><strong>A</strong> - 向左移動</p>
+                    <p><strong>D</strong> - 向右移動</p>
+                    <p><strong>空白鍵</strong> - 發射陀螺</p>
+                </div>
+                <div class="player-help">
+                    <h3>🔴 玩家 2</h3>
+                    <p><strong>↑</strong> - 向上移動</p>
+                    <p><strong>↓</strong> - 向下移動</p>
+                    <p><strong>←</strong> - 向左移動</p>
+                    <p><strong>→</strong> - 向右移動</p>
+                    <p><strong>Enter</strong> - 發射陀螺</p>
+                </div>
+                <div class="game-rules">
+                    <h3>🎮 遊戲規則</h3>
+                    <p>• 發射陀螺進入競技場對戰</p>
+                    <p>• 碰撞會損失旋轉值</p>
+                    <p>• 旋轉值歸零即出局</p>
+                    <p>• 三戰兩勝制！</p>
+                </div>
+            </div>
+            <button id="btn-back" class="menu-btn">返回選單</button>
+        </div>
+        
+        <!-- 發射提示 -->
+        <div id="launch-screen" class="overlay hidden">
+            <h2 id="launch-title">準備發射！</h2>
+            <p id="launch-instruction">按 空白鍵 發射陀螺</p>
+            <div id="launch-power">
+                <div id="power-bar"></div>
+            </div>
+        </div>
+        
+        <!-- 回合結束 -->
+        <div id="round-end-screen" class="overlay hidden">
+            <h2 id="round-result">玩家 1 獲勝！</h2>
+            <p id="round-score">比分：1 - 0</p>
+            <button id="btn-next-round" class="menu-btn">下一回合</button>
+        </div>
+        
+        <!-- 遊戲結束 -->
+        <div id="game-end-screen" class="overlay hidden">
+            <h2 id="game-result">🏆 玩家 1 獲勝！🏆</h2>
+            <p id="final-score">最終比分：2 - 0</p>
+            <button id="btn-restart" class="menu-btn">重新開始</button>
+            <button id="btn-menu" class="menu-btn">返回選單</button>
+        </div>
+        
+        <!-- HUD -->
+        <div id="hud" class="hidden">
+            <div class="player-hud" id="p1-hud">
+                <div class="player-name">🔵 玩家 1</div>
+                <div class="spin-bar">
+                    <div class="spin-fill" id="p1-spin"></div>
+                </div>
+                <div class="score" id="p1-score">0</div>
+            </div>
+            <div class="round-info">
+                <span id="round-number">第 1 回合</span>
+            </div>
+            <div class="player-hud" id="p2-hud">
+                <div class="player-name" id="p2-name">🔴 玩家 2</div>
+                <div class="spin-bar">
+                    <div class="spin-fill" id="p2-spin"></div>
+                </div>
+                <div class="score" id="p2-score">0</div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="game.js"></script>
+</body>
+</html>
