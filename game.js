@@ -12,6 +12,7 @@ canvas.height = 700;
 const GameState = {
     MENU: 'menu',
     HELP: 'help',
+    SELECT: 'select',
     LAUNCH: 'launch',
     PLAYING: 'playing',
     ROUND_END: 'round_end',
@@ -24,17 +25,105 @@ let roundNumber = 1;
 let scores = { p1: 0, p2: 0 };
 const WINS_NEEDED = 2; // 三戰兩勝
 
+// ==================== 陀螺圖鑑 ====================
+// 五維顯示值 1-5 僅供選單呈現；下方係數為實戰用
+const BEYBLADE_TYPES = {
+    attack: {
+        id: 'attack',
+        name: '烈焰攻擊型',
+        desc: '撞擊之王：速度快、打人痛，但自身也脆、掉轉速快',
+        color: '#ff4530',
+        glowColor: '#ff8844',
+        radius: 32,
+        bladeCount: 4,
+        shape: 'spike',
+        display: { speed: 5, stamina: 2, attack: 5, defense: 2, control: 3 },
+        launchSpeedMult: 1.15,
+        spinMaxMult: 0.85,
+        spinDecayMult: 1.35,
+        friction: 0.982,
+        accel: 0.62,
+        maxSpeed: 9.2,
+        attackMult: 1.45,
+        defenseMult: 1.25,
+        knockbackResist: 0.0,
+        wobbleResist: 0.0,
+        wobbleAccMult: 0.25,
+        wallDamage: 3.0
+    },
+    defense: {
+        id: 'defense',
+        name: '磐石防禦型',
+        desc: '不動如山：體積大、被撞不痛不易亂，但跑得慢',
+        color: '#22bb66',
+        glowColor: '#66ffaa',
+        radius: 39,
+        bladeCount: 6,
+        shape: 'shield',
+        display: { speed: 2, stamina: 4, attack: 2, defense: 5, control: 4 },
+        launchSpeedMult: 0.9,
+        spinMaxMult: 1.1,
+        spinDecayMult: 0.9,
+        friction: 0.986,
+        accel: 0.42,
+        maxSpeed: 7.0,
+        attackMult: 0.8,
+        defenseMult: 0.6,
+        knockbackResist: 0.45,
+        wobbleResist: 0.55,
+        wobbleAccMult: 0.45,
+        wallDamage: 1.2
+    },
+    stamina: {
+        id: 'stamina',
+        name: '旋風持久型',
+        desc: '越拖越強：轉速最持久、操控最靈活，攻擊較弱',
+        color: '#a866ff',
+        glowColor: '#cc99ff',
+        radius: 35,
+        bladeCount: 3,
+        shape: 'dual',
+        display: { speed: 3, stamina: 5, attack: 2, defense: 3, control: 5 },
+        launchSpeedMult: 1.0,
+        spinMaxMult: 1.3,
+        spinDecayMult: 0.6,
+        friction: 0.988,
+        accel: 0.5,
+        maxSpeed: 8.0,
+        attackMult: 0.9,
+        defenseMult: 0.9,
+        knockbackResist: 0.15,
+        wobbleResist: 0.25,
+        wobbleAccMult: 0.5,
+        wallDamage: 2.0
+    }
+};
+const BEYBLADE_ORDER = ['attack', 'defense', 'stamina'];
+
+// 選擇狀態（整場沿用，下一回合不重選）
+let selectedP1 = null;
+let selectedP2 = null;
+let currentPicker = 1;
+let pendingSelection = null;
+
 // ==================== 陀螺類別 ====================
 class Beyblade {
-    constructor(x, y, color, glowColor, playerId) {
+    constructor(x, y, typeId, playerId) {
+        const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.attack;
         this.x = x;
         this.y = y;
         this.vx = 0;
         this.vy = 0;
-        this.radius = 35;
-        this.color = color;
-        this.glowColor = glowColor;
+        this.typeId = t.id;
+        this.typeName = t.name;
+        this.stats = t;
+        this.radius = t.radius;
+        this.color = t.color;
+        this.glowColor = t.glowColor;
+        this.bladeCount = t.bladeCount;
+        this.shape = t.shape;
         this.playerId = playerId;
+        this.playerColor = playerId === 1 ? '#0088ff' : '#ff4444';
         
         // 旋轉系統
         this.spin = 100; // 旋轉值（生命值）
@@ -57,14 +146,14 @@ class Beyblade {
         this.wobble = 0;
     }
     
-    // 發射陀螺（力道同時決定初速與旋轉值，才有實質意義）
+    // 發射陀螺（力道同時決定初速與旋轉值，才有實質意義；再乘上陀螺特性）
     launch(power, angle) {
         const p = Math.max(0, Math.min(100, power));
-        const speed = 3 + p * 0.12;
+        const speed = (3 + p * 0.12) * this.stats.launchSpeedMult;
         this.vx = Math.cos(angle) * speed;
         this.vy = Math.sin(angle) * speed;
-        // 弱發射轉不久、強發射轉得久
-        this.maxSpin = 55 + p * 0.45;
+        // 弱發射轉不久、強發射轉得久；持久型上限更高、攻擊型上限更低
+        this.maxSpin = (55 + p * 0.45) * this.stats.spinMaxMult;
         this.spin = this.maxSpin;
         this.launched = true;
         this.active = true;
@@ -78,8 +167,8 @@ class Beyblade {
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         
-        // 摩擦力減速
-        const friction = 0.985;
+        // 摩擦力減速（各陀螺不同）
+        const friction = this.stats.friction;
         this.vx *= friction;
         this.vy *= friction;
         
@@ -87,9 +176,9 @@ class Beyblade {
         const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
         this.rotation += this.rotationSpeed * (1 + speed * 0.1) * dt;
         
-        // 旋轉值隨時間減少（模擬摩擦損耗）
+        // 旋轉值隨時間減少（持久型掉最慢、攻擊型掉最快）
         if (this.launched) {
-            this.spin -= 0.04 * dt * (1 + speed * 0.05);
+            this.spin -= 0.04 * dt * (1 + speed * 0.05) * this.stats.spinDecayMult;
         }
         
         // 碰撞冷卻
@@ -126,32 +215,33 @@ class Beyblade {
         this.handleWallCollision();
     }
     
-    // 牆壁碰撞處理
+    // 牆壁碰撞處理（防禦型最硬、攻擊型最脆）
     handleWallCollision() {
         const damping = 0.7;
+        const wallDmg = this.stats.wallDamage;
         
         if (this.x - this.radius < 0) {
             this.x = this.radius;
             this.vx = -this.vx * damping;
-            this.spin -= 2;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.x + this.radius > canvas.width) {
             this.x = canvas.width - this.radius;
             this.vx = -this.vx * damping;
-            this.spin -= 2;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.y - this.radius < 0) {
             this.y = this.radius;
             this.vy = -this.vy * damping;
-            this.spin -= 2;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.y + this.radius > canvas.height) {
             this.y = canvas.height - this.radius;
             this.vy = -this.vy * damping;
-            this.spin -= 2;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
     }
@@ -191,18 +281,48 @@ class Beyblade {
         ctx.fillStyle = gradient;
         ctx.fill();
         
-        // 陀螺內部旋轉葉片
+        // 陀螺內部旋轉葉片（依外形區分）
         ctx.translate(this.x, this.y);
         ctx.rotate(this.rotation);
         
-        for (let i = 0; i < 3; i++) {
-            ctx.rotate((Math.PI * 2) / 3);
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.arc(0, 0, this.radius * 0.7, -0.3, 0.3);
-            ctx.closePath();
-            ctx.fillStyle = this.darkenColor(this.color, 30);
-            ctx.fill();
+        if (this.shape === 'spike') {
+            // 攻擊型：4 尖刺
+            for (let i = 0; i < this.bladeCount; i++) {
+                ctx.rotate((Math.PI * 2) / this.bladeCount);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(this.radius * 0.85, -this.radius * 0.22);
+                ctx.lineTo(this.radius * 0.85, this.radius * 0.22);
+                ctx.closePath();
+                ctx.fillStyle = this.darkenColor(this.color, 30);
+                ctx.fill();
+            }
+        } else if (this.shape === 'shield') {
+            // 防禦型：6 圓盾
+            for (let i = 0; i < this.bladeCount; i++) {
+                ctx.rotate((Math.PI * 2) / this.bladeCount);
+                ctx.beginPath();
+                ctx.arc(this.radius * 0.42, 0, this.radius * 0.32, 0, Math.PI * 2);
+                ctx.fillStyle = this.darkenColor(this.color, 30);
+                ctx.fill();
+            }
+        } else {
+            // 持久型：3 雙環刃
+            for (let i = 0; i < this.bladeCount; i++) {
+                ctx.rotate((Math.PI * 2) / this.bladeCount);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, this.radius * 0.7, -0.3, 0.3);
+                ctx.closePath();
+                ctx.fillStyle = this.darkenColor(this.color, 30);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, this.radius * 0.45, -0.25, 0.25);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(255,255,255,0.55)';
+                ctx.fill();
+            }
         }
         
         // 中心軸
@@ -216,12 +336,21 @@ class Beyblade {
         ctx.fill();
         
         ctx.restore();
+
+        // 玩家色外環（同種陀螺也能分辨 P1 / P2）
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 4, 0, Math.PI * 2);
+        ctx.strokeStyle = this.playerColor;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
         
-        // 玩家標記
+        // 玩家標記 + 陀螺名
         ctx.fillStyle = '#fff';
         ctx.font = 'bold 14px Microsoft JhengHei';
         ctx.textAlign = 'center';
-        ctx.fillText(`P${this.playerId}`, this.x, this.y - this.radius - 10);
+        ctx.fillText(`P${this.playerId} ${this.typeName}`, this.x, this.y - this.radius - 12);
     }
     
     // 顏色加深工具
@@ -321,11 +450,12 @@ function checkCollision(b1, b2) {
             b2.vx += impulse * nx;
             b2.vy += impulse * ny;
 
-            // --- 主動攻擊加成：被攻擊方承受更強後推力 ---
+            // --- 主動攻擊加成：被攻擊方承受更強後推力（依陀螺特性修正）---
             if (defender) {
                 const advantage = Math.min(2.0, 1 + Math.abs(speedDiff) * 0.12);
                 const dirSign = defender === b2 ? 1 : -1;
-                const extraPush = impact * 0.55 * advantage * (0.8 + Math.random() * 0.5);
+                const knockMult = (1 - defender.stats.knockbackResist) * attacker.stats.attackMult;
+                const extraPush = impact * 0.55 * advantage * knockMult * (0.8 + Math.random() * 0.5);
                 defender.vx += nx * extraPush * dirSign;
                 defender.vy += ny * extraPush * dirSign;
                 // 攻擊方小幅後座，保持衝勢
@@ -346,20 +476,20 @@ function checkCollision(b1, b2) {
                 b.vy *= randKick;
             });
 
-            // 根據碰撞強度損失旋轉值（攻擊方損耗小、被攻擊方損耗大 + 隨機浮動）
+            // 根據碰撞強度損失旋轉值（攻擊方損耗小、被攻擊方損耗大 + 隨機浮動，再乘陀螺攻防）
             const randSpin = 0.8 + Math.random() * 0.6;
             if (defender) {
-                defender.spin -= impact * (0.6 + Math.random() * 0.3) * randSpin;
-                attacker.spin -= impact * (0.22 + Math.random() * 0.15) * randSpin;
-                // 被攻擊方操控不穩定，混亂時間與衝擊成正比
-                defender.wobble = 35 + impact * 5 + Math.random() * 20;
-                attacker.wobble = Math.max(attacker.wobble, 8);
+                defender.spin -= impact * (0.6 + Math.random() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
+                attacker.spin -= impact * (0.22 + Math.random() * 0.15) * randSpin * attacker.stats.defenseMult;
+                // 被攻擊方操控不穩定，混亂時間與衝擊成正比（防禦型減免）
+                defender.wobble = (35 + impact * 5 + Math.random() * 20) * (1 - defender.stats.wobbleResist);
+                attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
             } else {
                 const spinLoss = impact * 0.5 * randSpin;
-                b1.spin -= spinLoss;
-                b2.spin -= spinLoss;
-                b1.wobble = Math.max(b1.wobble, 12 + Math.random() * 10);
-                b2.wobble = Math.max(b2.wobble, 12 + Math.random() * 10);
+                b1.spin -= spinLoss * b2.stats.attackMult * b1.stats.defenseMult;
+                b2.spin -= spinLoss * b1.stats.attackMult * b2.stats.defenseMult;
+                b1.wobble = Math.max(b1.wobble, (12 + Math.random() * 10) * (1 - b1.stats.wobbleResist));
+                b2.wobble = Math.max(b2.wobble, (12 + Math.random() * 10) * (1 - b2.stats.wobbleResist));
             }
             
             // 設定碰撞冷卻（帶隨機，避免固定節奏連撞）
@@ -401,14 +531,15 @@ class AIController {
         const dy = this.target.y - this.beyblade.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
         
-        // 計算追蹤方向
+        // 計算追蹤方向（速度依所選陀螺修正）
         let targetVx = 0;
         let targetVy = 0;
+        const aiSpeed = 3 * (this.beyblade.stats.maxSpeed / 8);
         
         if (distance > 100) {
             // 追蹤目標
-            targetVx = (dx / distance) * 3 * this.aggression;
-            targetVy = (dy / distance) * 3 * this.aggression;
+            targetVx = (dx / distance) * aiSpeed * this.aggression;
+            targetVy = (dy / distance) * aiSpeed * this.aggression;
         } else {
             // 近距離時隨機移動
             targetVx = (Math.random() - 0.5) * 4;
@@ -453,6 +584,7 @@ const keys = {};
 // ==================== DOM 元素 ====================
 const menuScreen = document.getElementById('menu-screen');
 const helpScreen = document.getElementById('help-screen');
+const selectScreen = document.getElementById('select-screen');
 const launchScreen = document.getElementById('launch-screen');
 const roundEndScreen = document.getElementById('round-end-screen');
 const gameEndScreen = document.getElementById('game-end-screen');
@@ -467,14 +599,119 @@ const p2Spin = document.getElementById('p2-spin');
 const p1Score = document.getElementById('p1-score');
 const p2Score = document.getElementById('p2-score');
 const p2Name = document.getElementById('p2-name');
+const p1Bey = document.getElementById('p1-bey');
+const p2Bey = document.getElementById('p2-bey');
 const roundNumberDisplay = document.getElementById('round-number');
+
+const selectTitle = document.getElementById('select-title');
+const selectHint = document.getElementById('select-hint');
+const beyCards = document.getElementById('bey-cards');
+const btnSelectConfirm = document.getElementById('btn-select-confirm');
 
 // ==================== 遊戲流程控制 ====================
 function showScreen(screen) {
-    [menuScreen, helpScreen, launchScreen, roundEndScreen, gameEndScreen].forEach(s => {
-        s.classList.add('hidden');
+    [menuScreen, helpScreen, selectScreen, launchScreen, roundEndScreen, gameEndScreen].forEach(s => {
+        if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
+}
+
+function beyName(id) {
+    return (BEYBLADE_TYPES[id] || BEYBLADE_TYPES.attack).name;
+}
+
+function updateBeyLabels() {
+    if (p1Bey) p1Bey.textContent = selectedP1 ? `🌀 ${beyName(selectedP1)}` : '';
+    if (p2Bey) p2Bey.textContent = selectedP2 ? `🌀 ${beyName(selectedP2)}` : '';
+}
+
+// ==================== 陀螺選擇 ====================
+const STAT_LABELS = { speed: '速度', stamina: '持久', attack: '攻擊', defense: '防禦', control: '操控' };
+
+function openSelect() {
+    currentState = GameState.SELECT;
+    selectedP1 = null;
+    selectedP2 = null;
+    currentPicker = 1;
+    pendingSelection = null;
+    renderSelectCards();
+    updateSelectScreen();
+    showScreen(selectScreen);
+    hud.classList.add('hidden');
+    updateBeyLabels();
+}
+
+function renderSelectCards() {
+    if (!beyCards) return;
+    beyCards.innerHTML = '';
+    BEYBLADE_ORDER.forEach(id => {
+        const t = BEYBLADE_TYPES[id];
+        const card = document.createElement('div');
+        card.className = 'bey-card';
+        card.dataset.beyId = id;
+        card.innerHTML = `
+            <div class="bey-preview" style="background:${t.color};box-shadow:0 0 18px ${t.glowColor}"></div>
+            <div class="bey-name">${t.name}</div>
+            <div class="bey-desc">${t.desc}</div>
+            <div class="bey-stats">
+                ${Object.keys(STAT_LABELS).map(k => `
+                    <div class="stat-row">
+                        <span class="stat-label">${STAT_LABELS[k]}</span>
+                        <div class="stat-track"><div class="stat-fill stat-${id}" style="width:${t.display[k] * 20}%"></div></div>
+                    </div>`).join('')}
+            </div>`;
+        card.addEventListener('click', () => {
+            pendingSelection = id;
+            beyCards.querySelectorAll('.bey-card').forEach(c => {
+                c.classList.toggle('selected', c.dataset.beyId === id);
+            });
+            updateSelectScreen();
+        });
+        beyCards.appendChild(card);
+    });
+}
+
+function updateSelectScreen() {
+    if (!selectTitle || !btnSelectConfirm) return;
+    const who = currentPicker === 1 ? '🔵 玩家 1' : (gameMode === 'pve' ? '🔵 玩家' : '🔴 玩家 2');
+    selectTitle.textContent = `${who} 選擇陀螺`;
+    if (selectHint) {
+        if (gameMode === 'pvp' && currentPicker === 2 && selectedP1) {
+            selectHint.textContent = `玩家 1 已選：${beyName(selectedP1)}（可與對手相同）`;
+        } else if (gameMode === 'pve') {
+            selectHint.textContent = 'AI 將在你確認後隨機選擇';
+        } else {
+            selectHint.textContent = '兩人可選相同陀螺，下一回合沿用';
+        }
+    }
+    btnSelectConfirm.disabled = !pendingSelection;
+    btnSelectConfirm.textContent = (gameMode === 'pvp' && currentPicker === 1) ? '確認，換玩家 2 選' : '確認出戰！';
+}
+
+function confirmSelection() {
+    if (!pendingSelection) return;
+    if (currentPicker === 1) {
+        selectedP1 = pendingSelection;
+        pendingSelection = null;
+        if (gameMode === 'pvp') {
+            currentPicker = 2;
+            renderSelectCards();
+            updateSelectScreen();
+            return;
+        }
+        // PVE：AI 隨機
+        selectedP2 = BEYBLADE_ORDER[Math.floor(Math.random() * BEYBLADE_ORDER.length)];
+        updateBeyLabels();
+        if (selectTitle) selectTitle.textContent = `🤖 AI 選擇了：${beyName(selectedP2)}！`;
+        if (selectHint) selectHint.textContent = '即將進入戰鬥…';
+        btnSelectConfirm.disabled = true;
+        setTimeout(startRound, 800);
+    } else {
+        selectedP2 = pendingSelection;
+        pendingSelection = null;
+        updateBeyLabels();
+        startRound();
+    }
 }
 
 function startGame(mode) {
@@ -489,7 +726,7 @@ function startGame(mode) {
     }
     
     updateScoreDisplay();
-    startRound();
+    openSelect();
 }
 
 // 停滯判定計時（避免雙方停住卡死）
@@ -497,9 +734,11 @@ let p1StopTimer = 0;
 let p2StopTimer = 0;
 
 function startRound() {
-    // 創建陀螺
-    player1 = new Beyblade(150, canvas.height / 2, '#0088ff', '#00ccff', 1);
-    player2 = new Beyblade(canvas.width - 150, canvas.height / 2, '#ff4444', '#ff8844', 2);
+    // 創建陀螺（使用選擇畫面的結果；沿用整場，不重選）
+    const t1 = selectedP1 || 'attack';
+    const t2 = selectedP2 || 'attack';
+    player1 = new Beyblade(150, canvas.height / 2, t1, 1);
+    player2 = new Beyblade(canvas.width - 150, canvas.height / 2, t2, 2);
     
     // 設定發射位置和角度
     player1.launchX = 150;
@@ -529,20 +768,21 @@ function startRound() {
     showScreen(launchScreen);
     hud.classList.remove('hidden');
     updateScoreDisplay();
+    updateBeyLabels();
     updateSpinBars();
     updateLaunchScreen();
 }
 
 function updateLaunchScreen() {
     if (currentLauncher === 1) {
-        launchTitle.textContent = '🔵 玩家 1 準備發射！';
+        launchTitle.textContent = `🔵 玩家 1「${beyName(selectedP1)}」準備發射！`;
         launchInstruction.textContent = '按住 空白鍵 蓄力，在高能量區放開！能量越高越快越持久';
     } else {
         if (gameMode === 'pve') {
-            launchTitle.textContent = '🤖 AI 準備發射！';
+            launchTitle.textContent = `🤖 AI「${beyName(selectedP2)}」準備發射！`;
             launchInstruction.textContent = 'AI 即將發射...';
         } else {
-            launchTitle.textContent = '🔴 玩家 2 準備發射！';
+            launchTitle.textContent = `🔴 玩家 2「${beyName(selectedP2)}」準備發射！`;
             launchInstruction.textContent = '按住 Enter 蓄力，在高能量區放開！能量越高越快越持久';
         }
     }
@@ -689,10 +929,10 @@ function drawLaunchScreen() {
 
 // ==================== 雙人對戰控制 ====================
 function applyControl(b, up, down, left, right, dt, acceleration) {
-    // 被撞混亂時操控大幅下降 + 隨機打滑
+    // 被撞混亂時操控大幅下降 + 隨機打滑（各陀螺抗混亂不同：持久最穩、攻擊最飄）
     let acc = acceleration;
     if (b.wobble > 0) {
-        acc *= 0.35;
+        acc *= b.stats.wobbleAccMult;
         b.vx += (Math.random() - 0.5) * 0.6 * dt;
         b.vy += (Math.random() - 0.5) * 0.6 * dt;
     }
@@ -702,34 +942,28 @@ function applyControl(b, up, down, left, right, dt, acceleration) {
     if (right) b.vx += acc * dt;
 }
 
+function limitSpeed(b) {
+    const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+    const max = b.stats.maxSpeed;
+    if (s > max) {
+        b.vx = (b.vx / s) * max;
+        b.vy = (b.vy / s) * max;
+    }
+}
+
 function handlePlayerInput(dt) {
     if (currentState !== GameState.PLAYING) return;
     
-    const acceleration = 0.5;
-    const maxSpeed = 8;
-    
-    // 玩家 1 控制 (WASD)
+    // 玩家 1 控制 (WASD)，加速度與極速依所選陀螺而定
     if (player1 && player1.active && player1.launched) {
-        applyControl(player1, keys['KeyW'], keys['KeyS'], keys['KeyA'], keys['KeyD'], dt, acceleration);
-        
-        // 限制最大速度
-        const speed1 = Math.sqrt(player1.vx * player1.vx + player1.vy * player1.vy);
-        if (speed1 > maxSpeed) {
-            player1.vx = (player1.vx / speed1) * maxSpeed;
-            player1.vy = (player1.vy / speed1) * maxSpeed;
-        }
+        applyControl(player1, keys['KeyW'], keys['KeyS'], keys['KeyA'], keys['KeyD'], dt, player1.stats.accel);
+        limitSpeed(player1);
     }
     
     // 玩家 2 控制 (方向鍵) - 只在雙人模式
     if (gameMode === 'pvp' && player2 && player2.active && player2.launched) {
-        applyControl(player2, keys['ArrowUp'], keys['ArrowDown'], keys['ArrowLeft'], keys['ArrowRight'], dt, acceleration);
-        
-        // 限制最大速度
-        const speed2 = Math.sqrt(player2.vx * player2.vx + player2.vy * player2.vy);
-        if (speed2 > maxSpeed) {
-            player2.vx = (player2.vx / speed2) * maxSpeed;
-            player2.vy = (player2.vy / speed2) * maxSpeed;
-        }
+        applyControl(player2, keys['ArrowUp'], keys['ArrowDown'], keys['ArrowLeft'], keys['ArrowRight'], dt, player2.stats.accel);
+        limitSpeed(player2);
     }
 }
 
@@ -746,7 +980,11 @@ function gameLoop(timestamp) {
     // 繪製競技場
     drawArena();
     
-    if (currentState === GameState.LAUNCH) {
+    if (currentState === GameState.SELECT) {
+        // 選擇階段：只更新粒子，陀螺尚未創建
+        updateParticles(dt);
+        drawParticles();
+    } else if (currentState === GameState.LAUNCH) {
         // 發射階段凍結陀螺：先發射的一方不再移動/耗損，等雙方都發射才一起開始，保證公平
         // 更新粒子
         updateParticles(dt);
@@ -898,6 +1136,18 @@ document.getElementById('btn-back').addEventListener('click', (e) => {
     currentState = GameState.MENU;
     showScreen(menuScreen);
 });
+document.getElementById('btn-select-confirm').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    confirmSelection();
+});
+document.getElementById('btn-select-back').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    currentState = GameState.MENU;
+    selectedP1 = null;
+    selectedP2 = null;
+    hud.classList.add('hidden');
+    showScreen(menuScreen);
+});
 document.getElementById('btn-next-round').addEventListener('click', (e) => {
     e.currentTarget.blur();
     roundNumber++;
@@ -910,7 +1160,11 @@ document.getElementById('btn-restart').addEventListener('click', (e) => {
 document.getElementById('btn-menu').addEventListener('click', (e) => {
     e.currentTarget.blur();
     currentState = GameState.MENU;
+    selectedP1 = null;
+    selectedP2 = null;
+    pendingSelection = null;
     hud.classList.add('hidden');
+    updateBeyLabels();
     showScreen(menuScreen);
 });
 

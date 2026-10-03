@@ -20,6 +20,17 @@
             </div>
         </div>
         
+        <!-- 陀螺選擇 -->
+        <div id="select-screen" class="overlay hidden">
+            <h2 id="select-title">選擇陀螺</h2>
+            <p id="select-hint">先選陀螺再戰鬥！</p>
+            <div id="bey-cards" class="bey-cards"></div>
+            <div class="select-actions">
+                <button id="btn-select-back" class="menu-btn secondary">返回選單</button>
+                <button id="btn-select-confirm" class="menu-btn" disabled>確認出戰！</button>
+            </div>
+        </div>
+
         <!-- 操作說明 -->
         <div id="help-screen" class="overlay hidden">
             <h2>📖 操作說明</h2>
@@ -42,10 +53,14 @@
                 </div>
                 <div class="game-rules">
                     <h3>🎮 遊戲規則</h3>
+                    <p>• 先選陀螺再戰鬥！雙人輪流選，單人由你選、AI 隨機</p>
+                    <p>• 🔥烈焰攻擊型：打人最痛最快，但自身脆、轉速掉最快</p>
+                    <p>• 🛡️磐石防禦型：體積大、被撞不痛不易亂，但跑得慢</p>
+                    <p>• 🌀旋風持久型：轉速最持久、操控最靈活，適合拖到對手沒電</p>
                     <p>• 計量表來回跑動，在高能量區放開！能量越高越快越持久</p>
                     <p>• 速度快者為攻擊方，被撞方會被強力擊退 + 操控混亂</p>
                     <p>• 碰撞有隨機偏轉與傷害浮動，旋轉值歸零即出局</p>
-                    <p>• 三戰兩勝制！</p>
+                    <p>• 三戰兩勝制！同組陀螺整場沿用</p>
                 </div>
             </div>
             <button id="btn-back" class="menu-btn">返回選單</button>
@@ -79,6 +94,7 @@
         <div id="hud" class="hidden">
             <div class="player-hud" id="p1-hud">
                 <div class="player-name">🔵 玩家 1</div>
+                <div class="bey-name" id="p1-bey"></div>
                 <div class="spin-bar">
                     <div class="spin-fill" id="p1-spin"></div>
                 </div>
@@ -89,6 +105,7 @@
             </div>
             <div class="player-hud" id="p2-hud">
                 <div class="player-name" id="p2-name">🔴 玩家 2</div>
+                <div class="bey-name" id="p2-bey"></div>
                 <div class="spin-bar">
                     <div class="spin-fill" id="p2-spin"></div>
                 </div>

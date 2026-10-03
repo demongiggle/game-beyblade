@@ -268,3 +268,147 @@ h3 {
 #game-end-screen .menu-btn {
     margin: 10px;
 }
+
+/* 陀螺選擇 */
+#select-title {
+    margin-bottom: 8px;
+}
+
+#select-hint {
+    color: #ffcc00;
+    font-size: 1.1em;
+    margin-bottom: 20px;
+}
+
+.bey-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(180px, 240px));
+    gap: 16px;
+    margin-bottom: 22px;
+    max-width: 90%;
+    justify-content: center;
+}
+
+.bey-card {
+    background: rgba(0, 60, 120, 0.35);
+    border: 2px solid rgba(0, 170, 255, 0.3);
+    border-radius: 14px;
+    padding: 16px 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+
+.bey-card:hover {
+    transform: translateY(-3px);
+    border-color: #00aaff;
+}
+
+.bey-card.selected {
+    border-color: #ffcc00;
+    background: rgba(255, 204, 0, 0.12);
+    box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
+}
+
+.bey-preview {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    margin: 0 auto 10px;
+    border: 3px solid #fff;
+}
+
+.bey-name {
+    font-size: 1.2em;
+    font-weight: bold;
+    color: #fff;
+    margin-bottom: 6px;
+}
+
+.bey-desc {
+    font-size: 0.85em;
+    color: #bbb;
+    line-height: 1.4;
+    margin-bottom: 12px;
+    min-height: 3.2em;
+}
+
+.bey-stats {
+    text-align: left;
+}
+
+.stat-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+.stat-label {
+    width: 36px;
+    font-size: 0.8em;
+    color: #88ccff;
+    flex-shrink: 0;
+}
+
+.stat-track {
+    flex: 1;
+    height: 8px;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.stat-fill {
+    height: 100%;
+    border-radius: 4px;
+}
+
+.stat-attack {
+    background: linear-gradient(90deg, #ff3300, #ff8844);
+}
+
+.stat-defense {
+    background: linear-gradient(90deg, #009944, #66ffaa);
+}
+
+.stat-stamina {
+    background: linear-gradient(90deg, #8833ff, #cc99ff);
+}
+
+.select-actions {
+    display: flex;
+    gap: 14px;
+}
+
+.menu-btn.secondary {
+    background: linear-gradient(135deg, #444 0%, #222 100%);
+    border-color: #888;
+}
+
+.menu-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.bey-name-label, #p1-bey, #p2-bey {
+    font-size: 0.9em;
+    color: #ffcc00;
+    margin-bottom: 6px;
+    min-height: 1.2em;
+}
+
+@media (max-width: 700px) {
+    .bey-cards {
+        grid-template-columns: 1fr;
+        max-height: 50vh;
+        overflow-y: auto;
+    }
+    h1 {
+        font-size: 2em;
+    }
+    h2 {
+        font-size: 1.6em;
+    }
+}
