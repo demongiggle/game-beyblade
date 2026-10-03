@@ -511,58 +511,209 @@ function checkCollision(b1, b2) {
 }
 
 // ==================== AI 系統 ====================
+// 5 種隨機攻擊策略：rush 猛衝 / intercept 攔截 / flank 繞側 / ambush 埋伏 / harass 遊走
+// 每 4-8 秒隨機切換（依陀螺類型加權），近距離一律進攻不再亂走，另有衝刺爆發
 class AIController {
     constructor(beyblade, target) {
         this.beyblade = beyblade;
         this.target = target;
-        this.aggression = 1.2; // 攻擊性
-        this.reactionDelay = 0;
+        this.strategy = 'rush';
+        this.strategyTimer = 0;
+        this.orbitDir = Math.random() < 0.5 ? -1 : 1;
+        this.dashCooldown = 90 + Math.random() * 90;
+        this.jitterX = 0;
+        this.jitterY = 0;
+        this.jitterTimer = 0;
+        this.pickStrategy(true);
     }
-    
-    update(dt) {
-        if (!this.beyblade.active || !this.target.active) return;
-        if (!this.beyblade.launched) return;
-        
-        this.reactionDelay -= dt;
-        if (this.reactionDelay > 0) return;
-        this.reactionDelay = 3; // 反應延遲
-        
-        const dx = this.target.x - this.beyblade.x;
-        const dy = this.target.y - this.beyblade.y;
-        const distance = Math.sqrt(dx * dx + dy * dy);
-        
-        // 計算追蹤方向（速度依所選陀螺修正）
-        let targetVx = 0;
-        let targetVy = 0;
-        const aiSpeed = 3 * (this.beyblade.stats.maxSpeed / 8);
-        
-        if (distance > 100) {
-            // 追蹤目標
-            targetVx = (dx / distance) * aiSpeed * this.aggression;
-            targetVy = (dy / distance) * aiSpeed * this.aggression;
+
+    pickStrategy(initial = false) {
+        const typeId = this.beyblade.typeId;
+        let pool;
+        if (typeId === 'attack') {
+            pool = ['rush', 'rush', 'intercept', 'flank', 'harass'];
+        } else if (typeId === 'defense') {
+            pool = ['ambush', 'intercept', 'rush', 'flank', 'harass'];
         } else {
-            // 近距離時隨機移動
-            targetVx = (Math.random() - 0.5) * 4;
-            targetVy = (Math.random() - 0.5) * 4;
+            // 持久型：靠走位磨血
+            pool = ['harass', 'flank', 'intercept', 'rush', 'ambush'];
         }
-        
-        // 閃避牆壁
-        const margin = 80;
-        if (this.beyblade.x < margin) targetVx += 2;
-        if (this.beyblade.x > canvas.width - margin) targetVx -= 2;
-        if (this.beyblade.y < margin) targetVy += 2;
-        if (this.beyblade.y > canvas.height - margin) targetVy -= 2;
-        
+        let next = this.strategy;
+        if (pool.length > 1) {
+            do {
+                next = pool[Math.floor(Math.random() * pool.length)];
+            } while (!initial && next === this.strategy);
+        } else {
+            next = pool[0];
+        }
+        this.strategy = next;
+        this.strategyTimer = 240 + Math.random() * 240; // 4-8 秒切換
+        this.orbitDir = Math.random() < 0.5 ? -1 : 1;
+    }
+
+    update(dt) {
+        const b = this.beyblade;
+        const t = this.target;
+        if (!b.active || !b.launched) return;
+        if (!t.active) return;
+
+        this.strategyTimer -= dt;
+        if (this.strategyTimer <= 0) this.pickStrategy();
+        this.dashCooldown -= dt;
+
+        // 小幅隨機抖動，避免走直線太好預判
+        this.jitterTimer -= dt;
+        if (this.jitterTimer <= 0) {
+            this.jitterX = (Math.random() - 0.5) * 2;
+            this.jitterY = (Math.random() - 0.5) * 2;
+            this.jitterTimer = 20 + Math.random() * 30;
+        }
+
+        const dx = t.x - b.x;
+        const dy = t.y - b.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const maxS = b.stats.maxSpeed;
+
+        let tx = 0, ty = 0;
+        let steer = 0.28 * dt;
+        let wantDash = false;
+        let dashPower = 4.5;
+
+        switch (this.strategy) {
+            case 'rush': {
+                // 正面猛衝：預判一點點，直接撞上去
+                const px = t.x + t.vx * 12 - b.x;
+                const py = t.y + t.vy * 12 - b.y;
+                const d = Math.sqrt(px * px + py * py) || 1;
+                tx = (px / d) * maxS * 1.05 + this.jitterX;
+                ty = (py / d) * maxS * 1.05 + this.jitterY;
+                steer = 0.30 * dt;
+                wantDash = dist > 150;
+                dashPower = 5;
+                break;
+            }
+            case 'intercept': {
+                // 預判攔截：算出相遇點去截擊，對付移動中的對手
+                const closing = dist / maxS;
+                const px = t.x + t.vx * closing * 0.7 - b.x;
+                const py = t.y + t.vy * closing * 0.7 - b.y;
+                const d = Math.sqrt(px * px + py * py) || 1;
+                tx = (px / d) * maxS * 1.0 + this.jitterX;
+                ty = (py / d) * maxS * 1.0 + this.jitterY;
+                steer = 0.28 * dt;
+                wantDash = dist > 150 && dist < 400;
+                dashPower = 4.5;
+                break;
+            }
+            case 'flank': {
+                // 繞側包抄：先繞到側面，近了才切入
+                if (dist < 150) {
+                    tx = nx * maxS * 1.1;
+                    ty = ny * maxS * 1.1;
+                    steer = 0.30 * dt;
+                    wantDash = true;
+                    dashPower = 5;
+                } else {
+                    const ang = Math.atan2(dy, dx);
+                    const flankAng = ang + (Math.PI / 2) * this.orbitDir;
+                    const ox = t.x + Math.cos(flankAng) * 170 - b.x;
+                    const oy = t.y + Math.sin(flankAng) * 170 - b.y;
+                    const od = Math.sqrt(ox * ox + oy * oy) || 1;
+                    tx = (ox / od) * maxS * 0.95 + this.jitterX;
+                    ty = (oy / od) * maxS * 0.95 + this.jitterY;
+                    steer = 0.24 * dt;
+                    wantDash = false;
+                }
+                break;
+            }
+            case 'ambush': {
+                // 中心埋伏：遠時回中心待命，近了全力爆發反打
+                if (dist < 320) {
+                    tx = nx * maxS * 1.15;
+                    ty = ny * maxS * 1.15;
+                    steer = 0.30 * dt;
+                    wantDash = dist > 120;
+                    dashPower = 5.5;
+                } else {
+                    const cx = canvas.width / 2 - b.x;
+                    const cy = canvas.height / 2 - b.y;
+                    const cd = Math.sqrt(cx * cx + cy * cy) || 1;
+                    if (cd < 60) {
+                        // 中心小幅遊走，不站著等
+                        tx = -ny * this.orbitDir * maxS * 0.5;
+                        ty = nx * this.orbitDir * maxS * 0.5;
+                    } else {
+                        tx = (cx / cd) * maxS * 0.8;
+                        ty = (cy / cd) * maxS * 0.8;
+                    }
+                    steer = 0.20 * dt;
+                    wantDash = false;
+                }
+                break;
+            }
+            case 'harass':
+            default: {
+                // 遊走突襲：保持中距離繞圈，抓空檔突刺
+                if (dist > 300) {
+                    tx = nx * maxS * 1.0;
+                    ty = ny * maxS * 1.0;
+                    steer = 0.28 * dt;
+                    wantDash = dist > 200;
+                    dashPower = 4.5;
+                } else if (dist < 190) {
+                    // 太近先拉開 + 側移，保持壓迫感
+                    tx = -nx * maxS * 0.5 + (-ny) * this.orbitDir * maxS * 0.7;
+                    ty = -ny * maxS * 0.5 + (nx) * this.orbitDir * maxS * 0.7;
+                    steer = 0.24 * dt;
+                    wantDash = false;
+                } else {
+                    // 中距離側繞找角度
+                    tx = (-ny) * this.orbitDir * maxS * 0.85 + nx * maxS * 0.35;
+                    ty = (nx) * this.orbitDir * maxS * 0.85 + ny * maxS * 0.35;
+                    steer = 0.26 * dt;
+                    wantDash = true;
+                    dashPower = 5;
+                }
+                break;
+            }
+        }
+
+        // 閃避牆壁（越靠近牆推力越強）
+        const margin = 90;
+        if (b.x < margin) tx += (margin - b.x) * 0.08 * maxS;
+        if (b.x > canvas.width - margin) tx -= (b.x - (canvas.width - margin)) * 0.08 * maxS;
+        if (b.y < margin) ty += (margin - b.y) * 0.08 * maxS;
+        if (b.y > canvas.height - margin) ty -= (b.y - (canvas.height - margin)) * 0.08 * maxS;
+
         // 被撞混亂時 AI 也會失控亂飄
-        let steer = 0.18 * dt;
-        if (this.beyblade.wobble > 0) {
-            targetVx += (Math.random() - 0.5) * 6;
-            targetVy += (Math.random() - 0.5) * 6;
+        if (b.wobble > 0) {
+            tx += (Math.random() - 0.5) * 6;
+            ty += (Math.random() - 0.5) * 6;
             steer *= 0.4;
         }
-        // 平滑轉向
-        this.beyblade.vx += (targetVx - this.beyblade.vx) * steer;
-        this.beyblade.vy += (targetVy - this.beyblade.vy) * steer;
+
+        // 平滑轉向（每幀都追，比舊版 3 幀一次積極得多）
+        const k = Math.min(1, steer);
+        b.vx += (tx - b.vx) * k;
+        b.vy += (ty - b.vy) * k;
+
+        // 衝刺爆發：主動突刺，不是等對手來
+        if (wantDash && this.dashCooldown <= 0 && dist < 450 && dist > 90) {
+            b.vx += nx * dashPower;
+            b.vy += ny * dashPower;
+            createParticles(b.x, b.y, '#ffffff', 6);
+            this.dashCooldown = 110 + Math.random() * 130; // 約 2-4 秒一次
+        }
+
+        // 限速（允許小幅超過極速，保留衝刺感）
+        const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        const cap = maxS * 1.2;
+        if (s > cap) {
+            b.vx = (b.vx / s) * cap;
+            b.vy = (b.vy / s) * cap;
+        }
     }
 }
 
