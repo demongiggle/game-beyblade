@@ -511,8 +511,9 @@ function checkCollision(b1, b2) {
 }
 
 // ==================== AI 系統 ====================
-// 5 種隨機攻擊策略：rush 猛衝 / intercept 攔截 / flank 繞側 / ambush 埋伏 / harass 遊走
-// 每 4-8 秒隨機切換（依陀螺類型加權），近距離一律進攻不再亂走，另有衝刺爆發
+// 公平版：AI 跟人類用同一套物理（applyControl + limitSpeed），只輸出虛擬按鍵
+// 5 種隨機攻擊策略：rush / intercept / flank / ambush / harass，每 4-8 秒切換
+// 無直接改速度、無衝刺瞬移、無 1.2 倍極速，強度只來自走位策略
 class AIController {
     constructor(beyblade, target) {
         this.beyblade = beyblade;
@@ -520,10 +521,12 @@ class AIController {
         this.strategy = 'rush';
         this.strategyTimer = 0;
         this.orbitDir = Math.random() < 0.5 ? -1 : 1;
-        this.dashCooldown = 90 + Math.random() * 90;
         this.jitterX = 0;
         this.jitterY = 0;
         this.jitterTimer = 0;
+        // 模擬人類反應：方向決策每幾幀才更新一次，幀之間維持按鍵不變
+        this.decisionTimer = 0;
+        this.heldKeys = { up: false, down: false, left: false, right: false };
         this.pickStrategy(true);
     }
 
@@ -551,6 +554,101 @@ class AIController {
         this.orbitDir = Math.random() < 0.5 ? -1 : 1;
     }
 
+    // 依策略算出「想去的方向」（單位向量），不直接改速度
+    desiredDirection() {
+        const b = this.beyblade;
+        const t = this.target;
+        const dx = t.x - b.x;
+        const dy = t.y - b.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+
+        let dxn = nx, dyn = ny;
+
+        switch (this.strategy) {
+            case 'rush': {
+                // 正面猛衝：預判一點點
+                const px = t.x + t.vx * 12 - b.x;
+                const py = t.y + t.vy * 12 - b.y;
+                const d = Math.sqrt(px * px + py * py) || 1;
+                dxn = px / d; dyn = py / d;
+                break;
+            }
+            case 'intercept': {
+                // 預判攔截：去相遇點等你
+                const closing = dist / (b.stats.maxSpeed || 8);
+                const px = t.x + t.vx * closing * 0.7 - b.x;
+                const py = t.y + t.vy * closing * 0.7 - b.y;
+                const d = Math.sqrt(px * px + py * py) || 1;
+                dxn = px / d; dyn = py / d;
+                break;
+            }
+            case 'flank': {
+                // 繞側包抄：遠時繞側，近了才切入
+                if (dist < 150) {
+                    dxn = nx; dyn = ny;
+                } else {
+                    const ang = Math.atan2(dy, dx);
+                    const flankAng = ang + (Math.PI / 2) * this.orbitDir;
+                    const ox = t.x + Math.cos(flankAng) * 170 - b.x;
+                    const oy = t.y + Math.sin(flankAng) * 170 - b.y;
+                    const od = Math.sqrt(ox * ox + oy * oy) || 1;
+                    dxn = ox / od; dyn = oy / od;
+                }
+                break;
+            }
+            case 'ambush': {
+                // 中心埋伏：遠時回中心，近了才打
+                if (dist < 320) {
+                    dxn = nx; dyn = ny;
+                } else {
+                    const cx = canvas.width / 2 - b.x;
+                    const cy = canvas.height / 2 - b.y;
+                    const cd = Math.sqrt(cx * cx + cy * cy) || 1;
+                    if (cd < 60) {
+                        dxn = -ny * this.orbitDir;
+                        dyn = nx * this.orbitDir;
+                    } else {
+                        dxn = cx / cd; dyn = cy / cd;
+                    }
+                }
+                break;
+            }
+            case 'harass':
+            default: {
+                // 遊走突襲：遠追、近拉開、中距離繞圈
+                if (dist > 300) {
+                    dxn = nx; dyn = ny;
+                } else if (dist < 190) {
+                    dxn = -nx * 0.5 + (-ny) * this.orbitDir * 0.7;
+                    dyn = -ny * 0.5 + (nx) * this.orbitDir * 0.7;
+                    const d = Math.sqrt(dxn * dxn + dyn * dyn) || 1;
+                    dxn /= d; dyn /= d;
+                } else {
+                    dxn = (-ny) * this.orbitDir * 0.85 + nx * 0.35;
+                    dyn = (nx) * this.orbitDir * 0.85 + ny * 0.35;
+                    const d = Math.sqrt(dxn * dxn + dyn * dyn) || 1;
+                    dxn /= d; dyn /= d;
+                }
+                break;
+            }
+        }
+
+        // 牆壁閃避：併入方向（人類也要手動閃，AI 只給提示級修正）
+        const margin = 90;
+        let rx = 0, ry = 0;
+        if (b.x < margin) rx += (margin - b.x) / margin;
+        if (b.x > canvas.width - margin) rx -= (b.x - (canvas.width - margin)) / margin;
+        if (b.y < margin) ry += (margin - b.y) / margin;
+        if (b.y > canvas.height - margin) ry -= (b.y - (canvas.height - margin)) / margin;
+        dxn += rx * 0.9 + this.jitterX * 0.25;
+        dyn += ry * 0.9 + this.jitterY * 0.25;
+
+        const d = Math.sqrt(dxn * dxn + dyn * dyn) || 1;
+        return { x: dxn / d, y: dyn / d };
+    }
+
     update(dt) {
         const b = this.beyblade;
         const t = this.target;
@@ -559,9 +657,8 @@ class AIController {
 
         this.strategyTimer -= dt;
         if (this.strategyTimer <= 0) this.pickStrategy();
-        this.dashCooldown -= dt;
 
-        // 小幅隨機抖動，避免走直線太好預判
+        // 小幅隨機抖動，避免走直線
         this.jitterTimer -= dt;
         if (this.jitterTimer <= 0) {
             this.jitterX = (Math.random() - 0.5) * 2;
@@ -569,151 +666,25 @@ class AIController {
             this.jitterTimer = 20 + Math.random() * 30;
         }
 
-        const dx = t.x - b.x;
-        const dy = t.y - b.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const nx = dx / dist;
-        const ny = dy / dist;
-        const maxS = b.stats.maxSpeed;
-
-        let tx = 0, ty = 0;
-        let steer = 0.28 * dt;
-        let wantDash = false;
-        let dashPower = 4.5;
-
-        switch (this.strategy) {
-            case 'rush': {
-                // 正面猛衝：預判一點點，直接撞上去
-                const px = t.x + t.vx * 12 - b.x;
-                const py = t.y + t.vy * 12 - b.y;
-                const d = Math.sqrt(px * px + py * py) || 1;
-                tx = (px / d) * maxS * 1.05 + this.jitterX;
-                ty = (py / d) * maxS * 1.05 + this.jitterY;
-                steer = 0.30 * dt;
-                wantDash = dist > 150;
-                dashPower = 5;
-                break;
-            }
-            case 'intercept': {
-                // 預判攔截：算出相遇點去截擊，對付移動中的對手
-                const closing = dist / maxS;
-                const px = t.x + t.vx * closing * 0.7 - b.x;
-                const py = t.y + t.vy * closing * 0.7 - b.y;
-                const d = Math.sqrt(px * px + py * py) || 1;
-                tx = (px / d) * maxS * 1.0 + this.jitterX;
-                ty = (py / d) * maxS * 1.0 + this.jitterY;
-                steer = 0.28 * dt;
-                wantDash = dist > 150 && dist < 400;
-                dashPower = 4.5;
-                break;
-            }
-            case 'flank': {
-                // 繞側包抄：先繞到側面，近了才切入
-                if (dist < 150) {
-                    tx = nx * maxS * 1.1;
-                    ty = ny * maxS * 1.1;
-                    steer = 0.30 * dt;
-                    wantDash = true;
-                    dashPower = 5;
-                } else {
-                    const ang = Math.atan2(dy, dx);
-                    const flankAng = ang + (Math.PI / 2) * this.orbitDir;
-                    const ox = t.x + Math.cos(flankAng) * 170 - b.x;
-                    const oy = t.y + Math.sin(flankAng) * 170 - b.y;
-                    const od = Math.sqrt(ox * ox + oy * oy) || 1;
-                    tx = (ox / od) * maxS * 0.95 + this.jitterX;
-                    ty = (oy / od) * maxS * 0.95 + this.jitterY;
-                    steer = 0.24 * dt;
-                    wantDash = false;
-                }
-                break;
-            }
-            case 'ambush': {
-                // 中心埋伏：遠時回中心待命，近了全力爆發反打
-                if (dist < 320) {
-                    tx = nx * maxS * 1.15;
-                    ty = ny * maxS * 1.15;
-                    steer = 0.30 * dt;
-                    wantDash = dist > 120;
-                    dashPower = 5.5;
-                } else {
-                    const cx = canvas.width / 2 - b.x;
-                    const cy = canvas.height / 2 - b.y;
-                    const cd = Math.sqrt(cx * cx + cy * cy) || 1;
-                    if (cd < 60) {
-                        // 中心小幅遊走，不站著等
-                        tx = -ny * this.orbitDir * maxS * 0.5;
-                        ty = nx * this.orbitDir * maxS * 0.5;
-                    } else {
-                        tx = (cx / cd) * maxS * 0.8;
-                        ty = (cy / cd) * maxS * 0.8;
-                    }
-                    steer = 0.20 * dt;
-                    wantDash = false;
-                }
-                break;
-            }
-            case 'harass':
-            default: {
-                // 遊走突襲：保持中距離繞圈，抓空檔突刺
-                if (dist > 300) {
-                    tx = nx * maxS * 1.0;
-                    ty = ny * maxS * 1.0;
-                    steer = 0.28 * dt;
-                    wantDash = dist > 200;
-                    dashPower = 4.5;
-                } else if (dist < 190) {
-                    // 太近先拉開 + 側移，保持壓迫感
-                    tx = -nx * maxS * 0.5 + (-ny) * this.orbitDir * maxS * 0.7;
-                    ty = -ny * maxS * 0.5 + (nx) * this.orbitDir * maxS * 0.7;
-                    steer = 0.24 * dt;
-                    wantDash = false;
-                } else {
-                    // 中距離側繞找角度
-                    tx = (-ny) * this.orbitDir * maxS * 0.85 + nx * maxS * 0.35;
-                    ty = (nx) * this.orbitDir * maxS * 0.85 + ny * maxS * 0.35;
-                    steer = 0.26 * dt;
-                    wantDash = true;
-                    dashPower = 5;
-                }
-                break;
-            }
+        // 模擬人類反應速度：每 ~5-8 幀才重新決定一次按鍵
+        this.decisionTimer -= dt;
+        if (this.decisionTimer <= 0) {
+            const dir = this.desiredDirection();
+            // 死區：小幅偏差不換鍵，避免抖動（跟人類手指一樣）
+            const dead = 0.3;
+            this.heldKeys = {
+                up: dir.y < -dead,
+                down: dir.y > dead,
+                left: dir.x < -dead,
+                right: dir.x > dead
+            };
+            this.decisionTimer = 4 + Math.random() * 4;
         }
 
-        // 閃避牆壁（越靠近牆推力越強）
-        const margin = 90;
-        if (b.x < margin) tx += (margin - b.x) * 0.08 * maxS;
-        if (b.x > canvas.width - margin) tx -= (b.x - (canvas.width - margin)) * 0.08 * maxS;
-        if (b.y < margin) ty += (margin - b.y) * 0.08 * maxS;
-        if (b.y > canvas.height - margin) ty -= (b.y - (canvas.height - margin)) * 0.08 * maxS;
-
-        // 被撞混亂時 AI 也會失控亂飄
-        if (b.wobble > 0) {
-            tx += (Math.random() - 0.5) * 6;
-            ty += (Math.random() - 0.5) * 6;
-            steer *= 0.4;
-        }
-
-        // 平滑轉向（每幀都追，比舊版 3 幀一次積極得多）
-        const k = Math.min(1, steer);
-        b.vx += (tx - b.vx) * k;
-        b.vy += (ty - b.vy) * k;
-
-        // 衝刺爆發：主動突刺，不是等對手來
-        if (wantDash && this.dashCooldown <= 0 && dist < 450 && dist > 90) {
-            b.vx += nx * dashPower;
-            b.vy += ny * dashPower;
-            createParticles(b.x, b.y, '#ffffff', 6);
-            this.dashCooldown = 110 + Math.random() * 130; // 約 2-4 秒一次
-        }
-
-        // 限速（允許小幅超過極速，保留衝刺感）
-        const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-        const cap = maxS * 1.2;
-        if (s > cap) {
-            b.vx = (b.vx / s) * cap;
-            b.vy = (b.vy / s) * cap;
-        }
+        // 跟人類完全一樣的加速 + 限速（公平關鍵：無直接改 vx/vy、無爆發、無超速）
+        const k = this.heldKeys;
+        applyControl(b, k.up, k.down, k.left, k.right, dt, b.stats.accel);
+        limitSpeed(b);
     }
 }
 
@@ -1140,15 +1111,13 @@ function gameLoop(timestamp) {
     } else if (currentState === GameState.PLAYING) {
         // 處理玩家輸入
         handlePlayerInput(dt);
-        
-        // 更新陀螺
-        player1.update(dt);
-        player2.update(dt);
-        
-        // 更新 AI
         if (aiController) {
             aiController.update(dt);
         }
+        
+        // 更新陀螺（人類與 AI 都是先加速度、再統一物理更新，完全公平）
+        player1.update(dt);
+        player2.update(dt);
         
         // 碰撞偵測
         checkCollision(player1, player2);
