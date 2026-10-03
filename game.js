@@ -205,7 +205,7 @@ class Beyblade {
         this.trail.forEach(t => t.alpha -= 0.05 * dt);
         this.trail = this.trail.filter(t => t.alpha > 0);
         
-        // 檢查是否停止 (spin 歸零才出局；停滯由主迴圈判定，避免卡死)
+        // 檢查是否出局 (只有 spin 歸零才出局；速度歸零不停賽)
         if (this.spin <= 0) {
             this.spin = 0;
             this.active = false;
@@ -729,10 +729,6 @@ function startGame(mode) {
     openSelect();
 }
 
-// 停滯判定計時（避免雙方停住卡死）
-let p1StopTimer = 0;
-let p2StopTimer = 0;
-
 function startRound() {
     // 創建陀螺（使用選擇畫面的結果；沿用整場，不重選）
     const t1 = selectedP1 || 'attack';
@@ -753,10 +749,8 @@ function startRound() {
         aiController = null;
     }
     
-    // 重置粒子與停滯計時
+    // 重置粒子
     particles = [];
-    p1StopTimer = 0;
-    p2StopTimer = 0;
     
     // 開始發射階段
     currentState = GameState.LAUNCH;
@@ -1019,7 +1013,7 @@ function gameLoop(timestamp) {
         // 更新 HUD
         updateSpinBars();
         
-        // 檢查勝負（含同時出局與停滯判定，避免卡死）
+        // 檢查勝負（只看 spin 是否歸零；靜止不再判負）
         const p1Dead = !player1.active && player1.spin <= 0;
         const p2Dead = !player2.active && player2.spin <= 0;
         if (p1Dead && p2Dead) {
@@ -1031,21 +1025,6 @@ function gameLoop(timestamp) {
             endRound(2);
         } else if (p2Dead) {
             endRound(1);
-        } else {
-            // 停滯判定：速度 < 0.8 視為停住，持續 ~2 秒判負
-            const s1 = Math.sqrt(player1.vx * player1.vx + player1.vy * player1.vy);
-            const s2 = Math.sqrt(player2.vx * player2.vx + player2.vy * player2.vy);
-            p1StopTimer = s1 < 0.8 ? p1StopTimer + dt : 0;
-            p2StopTimer = s2 < 0.8 ? p2StopTimer + dt : 0;
-            if (p1StopTimer > 120 && p2StopTimer > 120) {
-                if (player1.spin > player2.spin) endRound(1);
-                else if (player2.spin > player1.spin) endRound(2);
-                else endRound(0);
-            } else if (p1StopTimer > 120) {
-                endRound(2);
-            } else if (p2StopTimer > 120) {
-                endRound(1);
-            }
         }
     }
     
