@@ -42,6 +42,7 @@
                     <p><strong>A</strong> - 向左移動</p>
                     <p><strong>D</strong> - 向右移動</p>
                     <p><strong>空白鍵</strong> - 發射陀螺</p>
+                    <p><strong>F / G</strong> - 衝撞 / 特殊技</p>
                 </div>
                 <div class="player-help">
                     <h3>🔴 玩家 2</h3>
@@ -50,6 +51,7 @@
                     <p><strong>←</strong> - 向左移動</p>
                     <p><strong>→</strong> - 向右移動</p>
                     <p><strong>Enter</strong> - 發射陀螺</p>
+                    <p><strong>，/ ．</strong> - 衝撞 / 特殊技</p>
                 </div>
                 <div class="game-rules">
                     <h3>🎮 遊戲規則</h3>
@@ -61,6 +63,12 @@
                     <p>• 速度快者為攻擊方，被撞方會被強力擊退 + 操控混亂</p>
                     <p>• 碰撞有隨機偏轉與傷害浮動，旋轉值歸零即出局</p>
                     <p>• 三戰兩勝制！同組陀螺整場沿用</p>
+                    <h3>✨ 特殊技能</h3>
+                    <p>• 每種陀螺各 2 招：共通技「💥衝撞」（CD 2s，朝對手全力衝撞）＋各自特殊技</p>
+                    <p>• 🔥烈焰：🌪️狂暴亂衝（5 秒全畫面亂衝刺，期間不受傷害，CD 5s）</p>
+                    <p>• 🛡️磐石：🧲磐石核心（回到畫面中心並吸住對手，5 秒無敵，CD 5s）</p>
+                    <p>• 🌀旋風：☠️毒霧瀰漫（5 秒散發毒氣，命中傷害並中毒 4 秒，CD 5s）</p>
+                    <p>• HUD 兩格圖示顯示冷卻秒數，就緒會發光；選角卡可查看招式說明</p>
                 </div>
             </div>
             <button id="btn-back" class="menu-btn">返回選單</button>
@@ -98,6 +106,7 @@
                 <div class="spin-bar">
                     <div class="spin-fill" id="p1-spin"></div>
                 </div>
+                <div class="skill-row" id="p1-skills"></div>
                 <div class="score" id="p1-score">0</div>
             </div>
             <div class="round-info">
@@ -109,6 +118,7 @@
                 <div class="spin-bar">
                     <div class="spin-fill" id="p2-spin"></div>
                 </div>
+                <div class="skill-row" id="p2-skills"></div>
                 <div class="score" id="p2-score">0</div>
             </div>
         </div>

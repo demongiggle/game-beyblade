@@ -412,3 +412,137 @@ h3 {
         font-size: 1.6em;
     }
 }
+
+/* 特殊技能 HUD */
+.skill-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.skill-slot {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 2px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    font-size: 1em;
+    cursor: default;
+}
+
+.skill-slot.ult {
+    border-color: rgba(255, 204, 0, 0.7);
+}
+
+.skill-slot.ready {
+    box-shadow: 0 0 10px rgba(255, 204, 0, 0.55);
+    border-color: #ffcc00;
+    animation: skill-ready 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes skill-ready {
+    from { box-shadow: 0 0 6px rgba(255, 204, 0, 0.35); }
+    to { box-shadow: 0 0 14px rgba(255, 204, 0, 0.8); }
+}
+
+.skill-slot.cooling {
+    opacity: 0.65;
+}
+
+.skill-icon {
+    font-size: 1.1em;
+}
+
+.skill-key {
+    font-size: 0.7em;
+    color: #ffcc00;
+    background: rgba(255, 204, 0, 0.15);
+    border: 1px solid rgba(255, 204, 0, 0.4);
+    border-radius: 4px;
+    padding: 0 4px;
+}
+
+.skill-cd {
+    position: absolute;
+    top: -8px;
+    right: -4px;
+    font-size: 0.7em;
+    font-weight: bold;
+    color: #fff;
+    background: rgba(200, 40, 40, 0.9);
+    border-radius: 8px;
+    padding: 0 6px;
+}
+
+.skill-tip {
+    display: none;
+    position: absolute;
+    bottom: 110%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 220px;
+    background: rgba(0, 0, 0, 0.9);
+    border: 1px solid #ffcc00;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.75em;
+    color: #fff;
+    z-index: 20;
+    pointer-events: none;
+    white-space: normal;
+}
+
+.skill-slot:hover .skill-tip {
+    display: block;
+}
+
+/* 選角卡技能列表 */
+.bey-skills {
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.bey-skill {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.85em;
+    color: #fff;
+}
+
+.bey-skill.ult {
+    border-color: rgba(255, 204, 0, 0.7);
+}
+
+.bey-skill .skill-key-hint {
+    display: inline-block;
+    margin-left: 6px;
+    font-size: 0.8em;
+    color: #ffcc00;
+    border: 1px solid rgba(255, 204, 0, 0.5);
+    border-radius: 4px;
+    padding: 0 5px;
+}
+
+.bey-skill-cd {
+    margin-left: 6px;
+    font-size: 0.8em;
+    color: #88ccff;
+}
+
+.bey-skill-desc {
+    margin-top: 2px;
+    font-size: 0.85em;
+    color: #bbb;
+    line-height: 1.35;
+}
