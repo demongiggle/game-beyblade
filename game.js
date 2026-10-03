@@ -44,8 +44,8 @@ const BEYBLADE_TYPES = {
         friction: 0.982,
         accel: 0.62,
         maxSpeed: 9.2,
-        attackMult: 1.35,
-        defenseMult: 1.25,
+        attackMult: 1.40,
+        defenseMult: 1.10,
         knockbackResist: 0.0,
         wobbleResist: 0.0,
         wobbleAccMult: 0.25,
@@ -116,21 +116,21 @@ const SKILL_DEFS = {
     },
     frenzy: {
         id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️',
-        name: '狂暴亂衝', cooldown: 5, duration: 5,
+        name: '狂暴亂衝', cooldown: 8, duration: 5,
         desc: '烈焰特殊技：5 秒全畫面亂衝刺，期間自己不受傷害',
         speed: 10.5
     },
     core: {
         id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲',
-        name: '磐石核心', cooldown: 5, duration: 5,
+        name: '磐石核心', cooldown: 8, duration: 5,
         desc: '磐石特殊技：回到畫面中心並吸住對手，5 秒無敵',
         radius: 520, pull: 0.45
     },
     poison: {
         id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️',
-        name: '毒霧瀰漫', cooldown: 5, duration: 5,
+        name: '毒霧瀰漫', cooldown: 8, duration: 5,
         desc: '旋風特殊技：5 秒散發毒氣，命中傷害並中毒 4 秒',
-        radius: 180, hitDamage: 8, poisonDuration: 4, dps: 3.0
+        radius: 180, hitDamage: 7, poisonDuration: 4, dps: 2.8
     }
 };
 

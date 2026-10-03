@@ -15,7 +15,7 @@
             id: 'attack', name: '烈焰攻擊型', radius: 32,
             launchSpeedMult: 1.15, spinMaxMult: 1.0, spinDecayMult: 1.35,
             friction: 0.982, accel: 0.62, maxSpeed: 9.2,
-            attackMult: 1.35, defenseMult: 1.25,
+            attackMult: 1.40, defenseMult: 1.10,
             knockbackResist: 0.0, wobbleResist: 0.0, wobbleAccMult: 0.25,
             wallDamage: 3.0,
             skills: ['charge', 'frenzy']
@@ -44,9 +44,9 @@
     // ---------------- 技能定義（與 game.js SKILL_DEFS 一致） ----------------
     const SKILL_DEFS = {
         charge: { id: 'charge', bey: 'common', slot: 0, kind: 'small', icon: '💥', name: '衝撞', cooldown: 2, duration: 0, desc: '共通技：朝對手方向全力衝撞', dashPower: 5.5 },
-        frenzy: { id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️', name: '狂暴亂衝', cooldown: 5, duration: 5, desc: '5 秒全畫面亂衝刺，期間不受傷害', speed: 10.5 },
-        core: { id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲', name: '磐石核心', cooldown: 5, duration: 5, desc: '回到畫面中心並吸住對手，5 秒無敵', radius: 520, pull: 0.45 },
-        poison: { id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️', name: '毒霧瀰漫', cooldown: 5, duration: 5, desc: '5 秒散發毒氣，命中傷害並中毒 4 秒', radius: 180, hitDamage: 8, poisonDuration: 4, dps: 3.0 }
+        frenzy: { id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️', name: '狂暴亂衝', cooldown: 8, duration: 5, desc: '5 秒全畫面亂衝刺，期間不受傷害', speed: 10.5 },
+        core: { id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲', name: '磐石核心', cooldown: 8, duration: 5, desc: '回到畫面中心並吸住對手，5 秒無敵', radius: 520, pull: 0.45 },
+        poison: { id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️', name: '毒霧瀰漫', cooldown: 8, duration: 5, desc: '5 秒散發毒氣，命中傷害並中毒 4 秒', radius: 180, hitDamage: 7, poisonDuration: 4, dps: 2.8 }
     };
 
     // ---------------- 可播種 RNG ----------------
@@ -600,11 +600,12 @@
             if (Math.abs(excess) < 5) return; // 50±5 視為平衡，不建議
             const dir = excess > 0 ? -1 : 1; // 過強→削弱，過弱→加強
             const mag = Math.min(3, Math.max(1, Math.round(Math.abs(excess) / 5))); // 1–3 檔
-            const atkDelta = (dir * 0.05 * mag).toFixed(2);
-            const decayDelta = (dir * -0.08 * mag).toFixed(2);
+            const fmt = (v) => (v >= 0 ? '+' : '') + v.toFixed(2);
+            const atkDelta = fmt(dir * 0.05 * mag);
+            const decayDelta = fmt(dir * -0.08 * mag);
             const changes = [
-                `attackMult ${dir > 0 ? '+' : ''}${atkDelta}（調傷害）`,
-                `spinDecayMult ${dir > 0 ? '+' : ''}${decayDelta}（調續航反方向）`
+                `attackMult ${atkDelta}（調傷害）`,
+                `spinDecayMult ${decayDelta}（耗損${dir > 0 ? '變慢' : '變快'}）`
             ];
             if (s.bey === 'attack') {
                 changes.push(excess > 0 ? '狂暴亂衝：duration -1s 或 cooldown +2s（二選一）' : '狂暴亂衝：duration +1s 或 cooldown -1s（二選一）');
