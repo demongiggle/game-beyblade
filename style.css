@@ -546,3 +546,28 @@ h3 {
     color: #bbb;
     line-height: 1.35;
 }
+
+/* 說明／選角頁：內容超高時可捲動（flex 居中會裁掉頂部，改用由上排列＋捲軸） */
+#help-screen,
+#select-screen {
+    justify-content: flex-start;
+    overflow-y: auto;
+    padding: 24px 12px;
+    gap: 12px;
+}
+
+#help-screen h2,
+#select-screen h2 {
+    margin-bottom: 0;
+    flex-shrink: 0;
+}
+
+#help-screen .help-content {
+    margin-bottom: 0;
+}
+
+#help-screen #btn-back,
+#select-screen .select-actions {
+    flex-shrink: 0;
+    margin-bottom: 8px;
+}
