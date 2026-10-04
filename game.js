@@ -8,6 +8,34 @@ const ctx = canvas.getContext('2d');
 canvas.width = 900;
 canvas.height = 700;
 
+// ==================== 陀螺貼圖預載（assets 去背 PNG，失敗自動 fallback 程序繪製） ====================
+const BEY_TEXTURE_FILES = {
+    attack: 'assets/bey-attack.png',
+    defense: 'assets/bey-defense.png',
+    stamina: 'assets/bey-stamina.png'
+};
+const BEY_TEXTURES = {
+    attack: { img: null, ok: false },
+    defense: { img: null, ok: false },
+    stamina: { img: null, ok: false }
+};
+function loadBeyTextures() {
+    try {
+        Object.keys(BEY_TEXTURE_FILES).forEach(id => {
+            const im = new Image();
+            im.onload = () => { BEY_TEXTURES[id].ok = true; };
+            im.onerror = () => { BEY_TEXTURES[id].ok = false; };
+            im.src = BEY_TEXTURE_FILES[id];
+            BEY_TEXTURES[id].img = im;
+        });
+    } catch (e) { /* 無圖環境直接 fallback */ }
+}
+function beyTextureReady(typeId) {
+    const t = BEY_TEXTURES[typeId];
+    return !!(t && t.ok && t.img && t.img.complete && t.img.naturalWidth > 0);
+}
+loadBeyTextures();
+
 // ==================== 遊戲狀態 ====================
 const GameState = {
     MENU: 'menu',
@@ -640,74 +668,12 @@ class Beyblade {
         // 發光效果
         ctx.shadowColor = this.glowColor;
         ctx.shadowBlur = 20;
-        
-        // 陀螺外圈
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        const gradient = ctx.createRadialGradient(
-            this.x - 10, this.y - 10, 0,
-            this.x, this.y, this.radius
-        );
-        gradient.addColorStop(0, '#fff');
-        gradient.addColorStop(0.3, this.color);
-        gradient.addColorStop(1, this.darkenColor(this.color, 50));
-        ctx.fillStyle = gradient;
-        ctx.fill();
-        
-        // 陀螺內部旋轉葉片（依外形區分）
-        ctx.translate(this.x, this.y);
-        ctx.rotate(this.rotation);
-        
-        if (this.shape === 'spike') {
-            // 攻擊型：4 尖刺
-            for (let i = 0; i < this.bladeCount; i++) {
-                ctx.rotate((Math.PI * 2) / this.bladeCount);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(this.radius * 0.85, -this.radius * 0.22);
-                ctx.lineTo(this.radius * 0.85, this.radius * 0.22);
-                ctx.closePath();
-                ctx.fillStyle = this.darkenColor(this.color, 30);
-                ctx.fill();
-            }
-        } else if (this.shape === 'shield') {
-            // 防禦型：6 圓盾
-            for (let i = 0; i < this.bladeCount; i++) {
-                ctx.rotate((Math.PI * 2) / this.bladeCount);
-                ctx.beginPath();
-                ctx.arc(this.radius * 0.42, 0, this.radius * 0.32, 0, Math.PI * 2);
-                ctx.fillStyle = this.darkenColor(this.color, 30);
-                ctx.fill();
-            }
-        } else {
-            // 持久型：3 雙環刃
-            for (let i = 0; i < this.bladeCount; i++) {
-                ctx.rotate((Math.PI * 2) / this.bladeCount);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.arc(0, 0, this.radius * 0.7, -0.3, 0.3);
-                ctx.closePath();
-                ctx.fillStyle = this.darkenColor(this.color, 30);
-                ctx.fill();
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.arc(0, 0, this.radius * 0.45, -0.25, 0.25);
-                ctx.closePath();
-                ctx.fillStyle = 'rgba(255,255,255,0.55)';
-                ctx.fill();
-            }
-        }
-        
-        // 中心軸
-        ctx.beginPath();
-        ctx.arc(0, 0, 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(0, 0, 4, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        
+
+        // ===== 精緻陀螺本體：金屬外環（固定）＋貼圖/刻紋核心（旋轉）＋高光軸心 =====
+        this.drawBeyRim();
+        this.drawBeyCore();
+        this.drawBeyGloss();
+
         ctx.restore();
 
         // 毒氣範圍（散發中）
@@ -820,6 +786,267 @@ class Beyblade {
         ctx.textAlign = 'center';
         ctx.fillText(`P${this.playerId} ${this.typeName}`, this.x, this.y - this.radius - 12);
     }
+
+    // ===== 金屬外環（不旋轉）：每種專屬外框＋金屬漸層＋高光弧 =====
+    drawBeyRim() {
+        const r = this.radius;
+        ctx.save();
+        // 底盤暗影
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r + 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fill();
+        if (this.shape === 'spike') {
+            // 烈焰：12 齒鋸齒外框
+            const teeth = 12;
+            ctx.beginPath();
+            for (let i = 0; i <= teeth * 2; i++) {
+                const a = (i / (teeth * 2)) * Math.PI * 2;
+                const rr = (i % 2 === 0) ? r : r * 0.86;
+                const px = this.x + Math.cos(a) * rr, py = this.y + Math.sin(a) * rr;
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
+            g.addColorStop(0, '#ffe2b0');
+            g.addColorStop(0.35, this.color);
+            g.addColorStop(0.7, this.darkenColor(this.color, 70));
+            g.addColorStop(1, '#5a1204');
+            ctx.fillStyle = g;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(255,220,160,0.9)';
+            ctx.stroke();
+        } else if (this.shape === 'shield') {
+            // 磐石：厚雙環＋鉚釘
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
+            g.addColorStop(0, '#d8ffe4');
+            g.addColorStop(0.3, this.color);
+            g.addColorStop(0.75, this.darkenColor(this.color, 70));
+            g.addColorStop(1, '#062e1a');
+            ctx.fillStyle = g;
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(220,255,230,0.9)';
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, r * 0.82, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+            ctx.stroke();
+            // 外環鉚釘（固定不轉，質感用）
+            for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * Math.PI * 2 + 0.39;
+                const px = this.x + Math.cos(a) * (r * 0.91), py = this.y + Math.sin(a) * (r * 0.91);
+                ctx.beginPath();
+                ctx.arc(px, py, Math.max(2.5, r * 0.07), 0, Math.PI * 2);
+                ctx.fillStyle = '#e8edf2';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'rgba(30,40,50,0.8)';
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(px - 1, py - 1.5, Math.max(1, r * 0.025), 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                ctx.fill();
+            }
+        } else {
+            // 旋風：流線三葉外框＋刻度
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
+            g.addColorStop(0, '#efe4ff');
+            g.addColorStop(0.35, this.color);
+            g.addColorStop(0.72, this.darkenColor(this.color, 70));
+            g.addColorStop(1, '#1c0b45');
+            ctx.fillStyle = g;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = 'rgba(240,220,255,0.9)';
+            ctx.stroke();
+            // 外圈刻度
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < 24; k++) {
+                const a = (k / 24) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.moveTo(this.x + Math.cos(a) * r * 0.94, this.y + Math.sin(a) * r * 0.94);
+                ctx.lineTo(this.x + Math.cos(a) * r * 0.99, this.y + Math.sin(a) * r * 0.99);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        // 左上金屬高光弧（固定光源）
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r * 0.96, Math.PI * 1.05, Math.PI * 1.55);
+        ctx.lineWidth = Math.max(2, r * 0.09);
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+        // shadowBlur 只作用於本體，避免污染後續
+        ctx.save();
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.restore();
+    }
+
+    // ===== 旋轉核心：PNG 貼圖優先，缺圖 fallback 程序刻紋（跟著 rotation 轉） =====
+    drawBeyCore() {
+        const r = this.radius;
+        const inner = r * 0.84;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        if (typeof beyTextureReady === 'function' && beyTextureReady(this.typeId)) {
+            const tex = BEY_TEXTURES[this.typeId].img;
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, inner, 0, Math.PI * 2);
+            ctx.clip();
+            try {
+                ctx.drawImage(tex, -inner, -inner, inner * 2, inner * 2);
+            } catch (e) { this.drawProceduralCore(inner); }
+            // 旋轉動態高光掃（跟著轉才有速度感）
+            const sweep = ctx.createLinearGradient(-inner, -inner, inner, inner);
+            sweep.addColorStop(0, 'rgba(255,255,255,0.0)');
+            sweep.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+            sweep.addColorStop(1, 'rgba(255,255,255,0.0)');
+            ctx.fillStyle = sweep;
+            ctx.fillRect(-inner, -inner, inner * 2, inner * 2);
+            ctx.restore();
+            // 貼圖壓邊：內圈描邊讓貼圖與金屬環接合
+            ctx.beginPath();
+            ctx.arc(0, 0, inner, 0, Math.PI * 2);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.stroke();
+        } else {
+            this.drawProceduralCore(inner);
+        }
+        ctx.restore();
+    }
+
+    // fallback 程序刻紋（無圖時）：比舊版更細的三種紋路＋放射漸層
+    drawProceduralCore(inner) {
+        const r = this.radius;
+        const g = ctx.createRadialGradient(-inner * 0.25, -inner * 0.25, 0, 0, 0, inner);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.35, this.color);
+        g.addColorStop(1, this.darkenColor(this.color, 60));
+        ctx.beginPath();
+        ctx.arc(0, 0, inner, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.fill();
+        if (this.shape === 'spike') {
+            for (let i = 0; i < 4; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / 4) * i);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(inner * 0.92, -inner * 0.24);
+                ctx.lineTo(inner * 0.92, inner * 0.24);
+                ctx.closePath();
+                ctx.fillStyle = this.darkenColor(this.color, 25);
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = 'rgba(255,240,210,0.8)';
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.beginPath();
+            ctx.arc(0, 0, inner * 0.55, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255,230,170,0.7)';
+            ctx.stroke();
+        } else if (this.shape === 'shield') {
+            for (let i = 0; i < 6; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / 6) * i);
+                ctx.beginPath();
+                ctx.arc(inner * 0.48, 0, inner * 0.3, 0, Math.PI * 2);
+                ctx.fillStyle = this.darkenColor(this.color, 20);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = 'rgba(230,255,240,0.85)';
+                ctx.stroke();
+                ctx.restore();
+            }
+        } else {
+            for (let i = 0; i < 3; i++) {
+                ctx.save();
+                ctx.rotate((Math.PI * 2 / 3) * i);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, inner * 0.78, -0.32, 0.32);
+                ctx.closePath();
+                ctx.fillStyle = this.darkenColor(this.color, 22);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, inner * 0.5, -0.26, 0.26);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+    }
+
+    // ===== 固定高光＋金屬軸心（不旋轉，最上層） =====
+    drawBeyGloss() {
+        const r = this.radius;
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        // 斜向玻璃反光
+        ctx.save();
+        ctx.rotate(-0.5);
+        const gloss = ctx.createLinearGradient(0, -r, 0, r * 0.2);
+        gloss.addColorStop(0, 'rgba(255,255,255,0.28)');
+        gloss.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gloss;
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.42, r * 0.62, r * 0.26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // 金屬軸心
+        const hub = Math.max(9, r * 0.3);
+        ctx.beginPath();
+        ctx.arc(0, 0, hub, 0, Math.PI * 2);
+        ctx.fillStyle = '#2b2f38';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.stroke();
+        const hubIn = ctx.createRadialGradient(-2, -3, 1, 0, 0, hub * 0.8);
+        hubIn.addColorStop(0, '#ffffff');
+        hubIn.addColorStop(0.45, '#c9ced8');
+        hubIn.addColorStop(1, '#6b7280');
+        ctx.beginPath();
+        ctx.arc(0, 0, hub * 0.78, 0, Math.PI * 2);
+        ctx.fillStyle = hubIn;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, 0, hub * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.stroke();
+        // 軸心高光點
+        ctx.beginPath();
+        ctx.arc(-hub * 0.18, -hub * 0.28, hub * 0.12, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.fill();
+        ctx.restore();
+    }
     
     // 顏色加深工具
     darkenColor(color, amount) {
@@ -831,14 +1058,22 @@ class Beyblade {
     }
 }
 
-// ==================== 粒子系統 ====================
+// ==================== 粒子系統（火花＋火線＋閃光＋衝擊環） ====================
 let particles = [];
+let impactRings = []; // 撞擊衝擊環：{ x, y, r, maxR, life, maxLife, color }
+let screenShake = { t: 0, mag: 0 };
+
+function capParticles() {
+    if (particles.length > 600) particles.splice(0, particles.length - 600);
+    if (impactRings.length > 12) impactRings.splice(0, impactRings.length - 12);
+}
 
 function createParticles(x, y, color, count) {
     for (let i = 0; i < count; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = Math.random() * 5 + 2;
         particles.push({
+            kind: 'dot',
             x: x,
             y: y,
             vx: Math.cos(angle) * speed,
@@ -849,26 +1084,159 @@ function createParticles(x, y, color, count) {
             decay: Math.random() * 0.03 + 0.02
         });
     }
+    capParticles();
+}
+
+// 高速火星：短命、高速、拖尾火線用
+function createSparks(x, y, color, count, speedBase) {
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = (speedBase || 8) + Math.random() * 7;
+        particles.push({
+            kind: 'spark',
+            x: x + (Math.random() - 0.5) * 6,
+            y: y + (Math.random() - 0.5) * 6,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: Math.random() * 2.2 + 1.4,
+            streak: 2.6 + Math.random() * 2.2,
+            color: color,
+            life: 1,
+            decay: Math.random() * 0.05 + 0.045
+        });
+    }
+    capParticles();
+}
+
+// 命中閃光：一幀大半徑白閃，快速擴散消失
+function createFlash(x, y, radius, color) {
+    particles.push({
+        kind: 'flash',
+        x: x, y: y,
+        vx: 0, vy: 0,
+        radius: radius,
+        grow: radius * 0.55,
+        color: color || '#fff6d8',
+        life: 1,
+        decay: 0.16
+    });
+    capParticles();
+}
+
+function addScreenShake(impact) {
+    const mag = Math.min(7, 2 + impact * 0.45);
+    screenShake.mag = mag;
+    screenShake.t = Math.min(8, 4 + Math.floor(impact * 0.3));
+}
+
+// 標準撞擊 burst：火星＋火線＋衝擊環＋命中閃光＋小震屏
+function createCollisionBurst(midX, midY, impact, b1, b2) {
+    const power = Math.max(1, Math.min(14, impact));
+    const nBase = Math.floor(power * (0.7 + Math.random() * 0.8));
+    createParticles(midX, midY, '#ffcc00', nBase);
+    createParticles(midX, midY, b1.color, Math.floor(nBase / 2) + Math.floor(Math.random() * 4));
+    createParticles(midX, midY, b2.color, Math.floor(nBase / 2) + Math.floor(Math.random() * 4));
+    // 白黃高速火星＋雙方顏色火線
+    createSparks(midX, midY, '#fff3c0', Math.floor(power * 0.9) + 3, 9);
+    createSparks(midX, midY, '#ffdd55', Math.floor(power * 0.7) + 2, 7);
+    createSparks(midX, midY, b1.color, 4, 6);
+    createSparks(midX, midY, b2.color, 4, 6);
+    // 衝擊環＋命中閃光
+    impactRings.push({
+        x: midX, y: midY, r: 6,
+        maxR: 26 + power * 7,
+        life: 1, decay: 0.08,
+        color: '#ffd977'
+    });
+    createFlash(midX, midY, 10 + power * 2.2, 'rgba(255,246,216,0.95)');
+    addScreenShake(power);
+    capParticles();
 }
 
 function updateParticles(dt) {
     particles.forEach(p => {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vx *= 0.95;
-        p.vy *= 0.95;
+        if (p.kind === 'flash') {
+            p.radius += (p.grow || 8) * dt;
+        } else {
+            p.vx *= 0.95;
+            p.vy *= 0.95;
+        }
         p.life -= p.decay * dt;
     });
     particles = particles.filter(p => p.life > 0);
+    impactRings.forEach(s => {
+        const step = (s.maxR - s.r) * 0.22 + 2;
+        s.r += step * dt;
+        s.life -= s.decay * dt;
+    });
+    impactRings = impactRings.filter(s => s.life > 0 && s.r < s.maxR + 20);
+    if (screenShake.t > 0) screenShake.t -= dt;
 }
 
 function drawParticles() {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     particles.forEach(p => {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius * p.life, 0, Math.PI * 2);
-        ctx.fillStyle = p.color + Math.floor(p.life * 255).toString(16).padStart(2, '0');
-        ctx.fill();
+        const a = Math.max(0, Math.min(1, p.life));
+        if (p.kind === 'spark') {
+            // 火線：依速度拉長的亮線＋頭部亮點
+            const tx = p.x - p.vx * (p.streak || 2.5) * 0.16;
+            const ty = p.y - p.vy * (p.streak || 2.5) * 0.16;
+            ctx.strokeStyle = p.color;
+            ctx.globalAlpha = a;
+            ctx.lineWidth = Math.max(1, p.radius * 0.9 * a + 0.6);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.6, p.radius * a), 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+        } else if (p.kind === 'flash') {
+            ctx.globalAlpha = a * 0.9;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius * 0.55, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            ctx.fill();
+        } else {
+            ctx.globalAlpha = a;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.5, p.radius * p.life), 0, Math.PI * 2);
+            ctx.fillStyle = p.color;
+            ctx.fill();
+            // 亮心
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.max(0.4, p.radius * p.life * 0.45), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            ctx.fill();
+        }
     });
+    ctx.globalAlpha = 1;
+    // 衝擊環：雙圈擴散
+    impactRings.forEach(s => {
+        const a = Math.max(0, Math.min(1, s.life));
+        ctx.globalAlpha = a;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 4 * a + 1;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 0.65, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = 2 * a + 0.5;
+        ctx.stroke();
+    });
+    ctx.restore();
+    ctx.globalAlpha = 1;
 }
 
 // ==================== 飄字系統（技能施放提示） ====================
@@ -1007,13 +1375,19 @@ function checkCollision(b1, b2) {
             b1.collisionCooldown = 8 + Math.random() * 6;
             b2.collisionCooldown = 8 + Math.random() * 6;
             
-            // 產生粒子效果（數量也帶隨機）
+            // 撞擊火花 burst：火星＋火線＋衝擊環＋命中閃光＋小震屏
             const midX = (b1.x + b2.x) / 2;
             const midY = (b1.y + b2.y) / 2;
-            const sparkBase = Math.floor(impact * (0.7 + Math.random() * 0.8));
-            createParticles(midX, midY, '#ffcc00', sparkBase);
-            createParticles(midX, midY, b1.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
-            createParticles(midX, midY, b2.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
+            if (typeof createCollisionBurst === 'function') {
+                try { createCollisionBurst(midX, midY, impact, b1, b2); } catch (e) {
+                    createParticles(midX, midY, '#ffcc00', 8);
+                }
+            } else {
+                const sparkBase = Math.floor(impact * (0.7 + Math.random() * 0.8));
+                createParticles(midX, midY, '#ffcc00', sparkBase);
+                createParticles(midX, midY, b1.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
+                createParticles(midX, midY, b2.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
+            }
             
             return true;
         }
@@ -1318,8 +1692,9 @@ function renderSelectCards() {
         const card = document.createElement('div');
         card.className = 'bey-card';
         card.dataset.beyId = id;
+        const texFile = (typeof BEY_TEXTURE_FILES !== 'undefined' && BEY_TEXTURE_FILES[id]) ? BEY_TEXTURE_FILES[id] : ('assets/bey-' + id + '.png');
         card.innerHTML = `
-            <div class="bey-preview" style="background:${t.color};box-shadow:0 0 18px ${t.glowColor}"></div>
+            <div class="bey-preview bey-preview-${id}" style="box-shadow:0 0 18px ${t.glowColor}, 0 0 34px ${t.glowColor}55"><img src="${texFile}" alt="${t.name}" draggable="false" onerror="this.style.display='none'"></div>
             <div class="bey-name">${t.name}</div>
             <div class="bey-desc">${t.desc}</div>
             <div class="bey-skills">
@@ -1437,6 +1812,8 @@ function startRound() {
     
     // 重置粒子與飄字
     particles = [];
+    impactRings = [];
+    screenShake.t = 0; screenShake.mag = 0;
     floatTexts = [];
     
     // 開始發射階段
@@ -1577,10 +1954,36 @@ let lastSkillHTML = { p1: '', p2: '' };
 
 // ==================== 繪製競技場 ====================
 function drawArena() {
-    // 競技場邊界
-    ctx.strokeStyle = 'rgba(0, 170, 255, 0.5)';
+    // 暗角＋同心紋：襯托陀螺主體
+    ctx.save();
+    const vg = ctx.createRadialGradient(
+        canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.35,
+        canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72
+    );
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    //  faint 同心圈
+    ctx.strokeStyle = 'rgba(120,200,255,0.10)';
+    ctx.lineWidth = 1.5;
+    [140, 200, 260].forEach(rr => {
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, rr, 0, Math.PI * 2);
+        ctx.stroke();
+    });
+    ctx.restore();
+    // 競技場邊界（雙線＋外發光）
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,170,255,0.8)';
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = 'rgba(0, 170, 255, 0.55)';
     ctx.lineWidth = 3;
     ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(140,220,255,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
     
     // 中心圓
     ctx.beginPath();
@@ -1753,6 +2156,17 @@ function gameLoop(timestamp) {
     
     // 清除畫布
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 撞擊小震屏（只在 PLAYING 有 shake 值）
+    let shakeApplied = false;
+    if (typeof screenShake !== 'undefined' && screenShake.t > 0 && currentState === GameState.PLAYING) {
+        const m = Math.min(1, screenShake.t / 4) * (screenShake.mag || 0);
+        const dx = (Math.random() - 0.5) * 2 * m;
+        const dy = (Math.random() - 0.5) * 2 * m;
+        ctx.save();
+        ctx.translate(dx, dy);
+        shakeApplied = true;
+    }
     
     // 繪製競技場
     drawArena();
@@ -1828,6 +2242,8 @@ function gameLoop(timestamp) {
             endRound(1);
         }
     }
+
+    if (shakeApplied) ctx.restore();
     
     requestAnimationFrame(gameLoop);
 }
