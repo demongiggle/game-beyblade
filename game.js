@@ -31,7 +31,7 @@ const BEYBLADE_TYPES = {
     attack: {
         id: 'attack',
         name: '烈焰攻擊型',
-        desc: '撞擊之王：速度快、打人痛，但自身也脆、掉轉速快',
+        desc: '撞擊之王：速度快、打人痛、血量已加強，但掉轉速快',
         color: '#ff4530',
         glowColor: '#ff8844',
         radius: 32,
@@ -39,7 +39,7 @@ const BEYBLADE_TYPES = {
         shape: 'spike',
         display: { speed: 5, stamina: 2, attack: 5, defense: 2, control: 3 },
         launchSpeedMult: 1.15,
-        spinMaxMult: 1.0,
+        spinMaxMult: 3.45,
         spinDecayMult: 1.35,
         friction: 0.982,
         accel: 0.62,
@@ -50,7 +50,7 @@ const BEYBLADE_TYPES = {
         wobbleResist: 0.0,
         wobbleAccMult: 0.25,
         wallDamage: 3.0,
-        skills: ['charge', 'frenzy']
+        skills: ['charge', 'frenzy', 'legion']
     },
     defense: {
         id: 'defense',
@@ -63,18 +63,18 @@ const BEYBLADE_TYPES = {
         shape: 'shield',
         display: { speed: 2, stamina: 4, attack: 2, defense: 5, control: 4 },
         launchSpeedMult: 0.9,
-        spinMaxMult: 1.1,
+        spinMaxMult: 13.2,
         spinDecayMult: 0.9,
         friction: 0.986,
         accel: 0.42,
         maxSpeed: 7.0,
-        attackMult: 0.8,
+        attackMult: 2.4,
         defenseMult: 0.65,
         knockbackResist: 0.45,
         wobbleResist: 0.55,
         wobbleAccMult: 0.45,
         wallDamage: 1.2,
-        skills: ['charge', 'core']
+        skills: ['charge', 'core', 'titan']
     },
     stamina: {
         id: 'stamina',
@@ -87,50 +87,68 @@ const BEYBLADE_TYPES = {
         shape: 'dual',
         display: { speed: 3, stamina: 5, attack: 2, defense: 3, control: 5 },
         launchSpeedMult: 1.0,
-        spinMaxMult: 1.3,
+        spinMaxMult: 11.7,
         spinDecayMult: 0.55,
         friction: 0.988,
         accel: 0.5,
         maxSpeed: 8.0,
-        attackMult: 1.0,
+        attackMult: 3.0,
         defenseMult: 0.8,
         knockbackResist: 0.15,
         wobbleResist: 0.25,
         wobbleAccMult: 0.5,
         wallDamage: 2.0,
-        skills: ['charge', 'poison']
+        skills: ['charge', 'poison', 'mirror']
     }
 };
 const BEYBLADE_ORDER = ['attack', 'defense', 'stamina'];
 
 // ==================== 特殊技能圖鑑 ====================
-// 每種陀螺 2 招：slot 0 是共通技「衝撞」，slot 1 是各自特殊技，機制全部不同
-// 1P 按 F（衝撞）/ G（特殊技），2P 按 ，/ ．
+// 每種陀螺 3 招：slot 0 是共通技「衝撞」，slot 1＋slot 2 是各自大招，機制全部不同
+// 1P 按 F（衝撞）/ G（大招一）/ H（大招二），2P 按 ，/ ．/ ／
 // 數值請與 sim-core.js 的 SKILL_DEFS 保持一致（同步點）。
 const SKILL_DEFS = {
     charge: {
         id: 'charge', bey: 'common', slot: 0, kind: 'small', icon: '💥',
-        name: '衝撞', cooldown: 2, duration: 0,
+        name: '衝撞', cooldown: 4, duration: 0,
         desc: '共通技：朝對手方向全力衝撞',
         dashPower: 5.5
     },
     frenzy: {
         id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️',
-        name: '狂暴亂衝', cooldown: 8, duration: 5,
-        desc: '烈焰特殊技：5 秒全畫面亂衝刺，期間自己不受傷害',
-        speed: 10.5
+        name: '狂暴亂衝', cooldown: 10, duration: 5,
+        desc: '烈焰大招一：開招鎖定敵人方向直線衝刺，途中不轉彎，只在撞牆/撞敵時依物理反射，期間自己不受傷害',
+        speed: 52.5
+    },
+    legion: {
+        id: 'legion', bey: 'attack', slot: 2, kind: 'ult', icon: '🔥',
+        name: '烈焰群衝', cooldown: 10, duration: 6,
+        desc: '烈焰大招二：分身成三個一齊橫衝直撞 6 秒，途中不轉彎，只靠撞牆/撞敵反射，期間不受傷害',
+        clones: 2, cloneSpin: 35
     },
     core: {
         id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲',
         name: '磐石核心', cooldown: 8, duration: 5,
-        desc: '磐石特殊技：回到畫面中心並吸住對手，5 秒無敵',
-        radius: 520, pull: 0.45
+        desc: '磐石特殊技：瞬移回畫面中心錨定並吸附對手，5 秒無敵',
+        radius: 750, pull: 0.85
     },
     poison: {
         id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️',
         name: '毒霧瀰漫', cooldown: 8, duration: 5,
-        desc: '旋風特殊技：5 秒散發毒氣，命中傷害並中毒 4 秒',
-        radius: 180, hitDamage: 7, poisonDuration: 4, dps: 2.8
+        desc: '旋風大招一：5 秒毒霧擴及全場，命中傷害並中毒 4 秒',
+        radius: 1200, hitDamage: 7, poisonDuration: 4, dps: 2.8
+    },
+    titan: {
+        id: 'titan', bey: 'defense', slot: 2, kind: 'ult', icon: '⛰️',
+        name: '磐石巨像', cooldown: 8, duration: 6,
+        desc: '磐石大招二：體型變大三倍、無敵並吸引敵人 6 秒，結束後維持三倍體型 3 秒（不再無敵、不再吸引）',
+        scale: 3, radius: 750, pull: 0.85, linger: 3
+    },
+    mirror: {
+        id: 'mirror', bey: 'stamina', slot: 2, kind: 'ult', icon: '👥',
+        name: '旋風分身', cooldown: 8, duration: 6,
+        desc: '旋風大招二：分身成三個，每個分身都會放毒 6 秒；分身可被擊破、自身無敵 6 秒，分身在大招結束後再維持 3 秒',
+        clones: 2, cloneSpin: 35, poisonRadius: 220, hitDamage: 7, poisonDuration: 4, dps: 2.8, linger: 3
     }
 };
 
@@ -179,15 +197,17 @@ class Beyblade {
         // 被撞後的操控混亂計時（越大越難操控）
         this.wobble = 0;
 
-        // 特殊技能狀態（每種陀螺 2 招：共通衝撞＋各自特殊技；cooldown 單位：幀，60 幀 = 1 秒）
-        const skillIds = (t.skills && t.skills.length === 2) ? t.skills : ['charge', 'frenzy'];
-        this.skillIds = skillIds.slice(0, 2);
-        this.cooldowns = [0, 0];
-        this.buffs = { frenzy: 0, core: 0, aura: 0, poison: 0, poisonHitCd: 0 };
+        // 特殊技能狀態（烈焰 2 招、磐石/旋風 3 招：共通衝撞＋各自大招；cooldown 單位：幀，60 幀 = 1 秒）
+        const skillIds = (t.skills && t.skills.length >= 2) ? t.skills.slice(0, 3) : ['charge', 'frenzy'];
+        this.skillIds = skillIds;
+        this.cooldowns = skillIds.map(() => 0);
+        this.buffs = { frenzy: 0, core: 0, aura: 0, poison: 0, poisonHitCd: 0, titan: 0, titanSize: 0, mirror: 0 };
+        this.baseRadius = t.radius;
+        this.clones = []; // 旋風分身：分身陀螺陣列（只有施放分身後才有）
         this.frenzyTarget = null;
         this.frenzyRetarget = 0;
         this.shockwaves = []; // 視覺衝擊波：{ r, maxR, life }
-        this.skillCasts = [0, 0];
+        this.skillCasts = skillIds.map(() => 0);
     }
 
     // ---------- 特殊技能狀態機（共通衝撞＋各自特殊技） ----------
@@ -199,9 +219,9 @@ class Beyblade {
         return this.launched && this.active && this.spin > 0 && this.cooldowns[slot] <= 0;
     }
 
-    // 是否無敵（亂衝期間、核心期間：不受任何傷害，轉速也不自然耗損）
+    // 是否無敵（亂衝、核心、巨像、鏡像本體期間：不受任何傷害，轉速也不自然耗損）
     isInvulnerable() {
-        return (this.buffs.frenzy > 0) || (this.buffs.core > 0);
+        return (this.buffs.frenzy > 0) || (this.buffs.core > 0) || (this.buffs.titan > 0) || (this.buffs.mirror > 0);
     }
 
     getEffectiveMaxSpeed() {
@@ -227,7 +247,7 @@ class Beyblade {
 
     // 施放技能（opponent 可省略；回傳是否成功）
     tryCastSkill(slot, opponent) {
-        if (slot < 0 || slot > 1) return false;
+        if (slot < 0 || slot >= this.skillIds.length) return false;
         if (!this.launched || !this.active || this.spin <= 0) return false;
         if (typeof currentState !== 'undefined' && typeof GameState !== 'undefined') {
             if (currentState !== GameState.PLAYING) return false;
@@ -249,10 +269,74 @@ class Beyblade {
                 break;
             }
             case 'frenzy': {
-                // 烈焰特殊技：5 秒全畫面亂衝刺，期間不受傷害（操控暫時交給技能）
+                // 烈焰特殊技：開招瞬間鎖定敵人方向直線衝刺，途中不轉彎；
+                // 之後只靠撞牆/撞敵改變方向（物理反射），期間不受傷害（操控暫時交給技能）
                 this.buffs.frenzy = def.duration * 60;
-                this.pickFrenzyTarget();
+                this.frenzyTarget = null;
                 this.frenzyRetarget = 0;
+                {
+                    const sp0 = def.speed || 10.5;
+                    let dx0 = 1, dy0 = 0;
+                    if (opp) { dx0 = opp.x - this.x; dy0 = opp.y - this.y; }
+                    else { dx0 = this.vx; dy0 = this.vy; }
+                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) {
+                        dx0 = this.vx; dy0 = this.vy;
+                    }
+                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = 1; dy0 = 0; }
+                    const d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1;
+                    this.vx = (dx0 / d0) * sp0;
+                    this.vy = (dy0 / d0) * sp0;
+                }
+                break;
+            }
+            case 'legion': {
+                // 烈焰大招二：分身成三個（本體＋2 分身）一齊橫衝直撞 6 秒；
+                // 本體與分身都鎖定方向直線衝刺（沿用狂暴亂衝機制：不轉彎、物理反射、無敵）
+                const rushDur = (def.duration || 6) * 60;
+                const sp = SKILL_DEFS.frenzy.speed;
+                this.buffs.frenzy = rushDur;
+                {
+                    let dx0 = 1, dy0 = 0;
+                    if (opp) { dx0 = opp.x - this.x; dy0 = opp.y - this.y; }
+                    else { dx0 = this.vx; dy0 = this.vy; }
+                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) {
+                        dx0 = this.vx; dy0 = this.vy;
+                    }
+                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = 1; dy0 = 0; }
+                    const d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1;
+                    this.vx = (dx0 / d0) * sp;
+                    this.vy = (dy0 / d0) * sp;
+                }
+                this.clones = [];
+                {
+                    const a = this.arenaSize();
+                    const n = def.clones || 2;
+                    for (let k = 0; k < n; k++) {
+                        const ang = (k / n) * Math.PI * 2 + Math.random() * 0.5;
+                        const sx = Math.max(this.baseRadius, Math.min(a.w - this.baseRadius, this.x + Math.cos(ang) * 80));
+                        const sy = Math.max(this.baseRadius, Math.min(a.h - this.baseRadius, this.y + Math.sin(ang) * 80));
+                        const c = new Beyblade(sx, sy, 'attack', this.playerId);
+                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
+                        c.isClone = true;
+                        c.typeName = '烈焰分身';
+                        c.spin = c.maxSpin = (def.cloneSpin || 35);
+                        c.cloneLife = rushDur;
+                        c.clonePoisonTime = 0;
+                        c.launched = true; c.active = true;
+                        // 分身鎖定敵人方向直線衝刺（與狂暴亂衝同速）
+                        let cdx = 1, cdy = 0;
+                        if (opp) { cdx = opp.x - sx; cdy = opp.y - sy; }
+                        if (Math.sqrt(cdx * cdx + cdy * cdy) < 0.5) { cdx = Math.cos(ang); cdy = Math.sin(ang); }
+                        const cd = Math.sqrt(cdx * cdx + cdy * cdy) || 1;
+                        c.vx = (cdx / cd) * sp;
+                        c.vy = (cdy / cd) * sp;
+                        c.buffs.frenzy = rushDur;
+                        this.clones.push(c);
+                    }
+                }
+                if (typeof addFloatText === 'function') {
+                    try { addFloatText(this.x, this.y - this.radius - 24, '🔥 群衝！', '#ff8844'); } catch (e) {}
+                }
                 break;
             }
             case 'core': {
@@ -269,6 +353,45 @@ class Beyblade {
             case 'poison': {
                 // 旋風特殊技：5 秒向四周散發毒氣
                 this.buffs.aura = def.duration * 60;
+                break;
+            }
+            case 'titan': {
+                // 磐石大招二：體型變大三倍、無敵並吸引敵人 6 秒；
+                // 結束後維持三倍體型 3 秒（不再無敵、不再吸引）
+                this.buffs.titan = (def.duration || 6) * 60;
+                this.buffs.titanSize = ((def.duration || 6) + (def.linger || 3)) * 60;
+                this.radius = this.baseRadius * (def.scale || 3);
+                this.shockwaves.push({ r: 10, maxR: def.radius || 750, life: 40 });
+                break;
+            }
+            case 'mirror': {
+                // 旋風大招二：分身成三個（本體＋2 分身），分身放毒 6 秒；
+                // 分身可被擊破、本體無敵 6 秒；大招結束後分身再維持 3 秒
+                this.buffs.mirror = (def.duration || 6) * 60;
+                this.clones = [];
+                {
+                    const a = this.arenaSize();
+                    const n = def.clones || 2;
+                    for (let k = 0; k < n; k++) {
+                        const ang = (k / n) * Math.PI * 2 + Math.random() * 0.5;
+                        const sx = Math.max(this.baseRadius, Math.min(a.w - this.baseRadius, this.x + Math.cos(ang) * 80));
+                        const sy = Math.max(this.baseRadius, Math.min(a.h - this.baseRadius, this.y + Math.sin(ang) * 80));
+                        const c = new Beyblade(sx, sy, 'stamina', this.playerId);
+                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
+                        c.isClone = true;
+                        c.typeName = '旋風分身';
+                        c.spin = c.maxSpin = (def.cloneSpin || 35);
+                        c.cloneLife = ((def.duration || 6) + (def.linger || 3)) * 60;
+                        c.clonePoisonTime = (def.duration || 6) * 60;
+                        c.launched = true; c.active = true;
+                        c.vx = this.vx * 0.5 + Math.cos(ang) * 3;
+                        c.vy = this.vy * 0.5 + Math.sin(ang) * 3;
+                        this.clones.push(c);
+                    }
+                }
+                if (typeof addFloatText === 'function') {
+                    try { addFloatText(this.x, this.y - this.radius - 24, '👥 分身！', '#66ddff'); } catch (e) {}
+                }
                 break;
             }
             default:
@@ -288,42 +411,56 @@ class Beyblade {
 
     // 每幀更新技能 CD、buff、毒氣與中毒（需傳入對手才能結算吸附／毒氣）
     updateSkills(dt, opponent) {
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < this.cooldowns.length; i++) {
             if (this.cooldowns[i] > 0) this.cooldowns[i] -= dt;
         }
         const b = this.buffs;
-        for (const k of ['frenzy', 'core', 'aura', 'poison']) {
+        for (const k of ['frenzy', 'core', 'aura', 'poison', 'titan', 'titanSize', 'mirror']) {
             if (b[k] > 0) b[k] -= dt;
         }
         if (b.poisonHitCd > 0) b.poisonHitCd -= dt;
 
-        // 狂暴亂衝：自動高速轉向隨機目標點
+        // 狂暴亂衝：直線衝刺，途中不轉彎不追蹤；方向只由撞牆/撞敵改變，摩擦掉速每幀補回大招速度
         if (b.frenzy > 0 && this.active) {
-            this.frenzyRetarget -= dt;
-            if (!this.frenzyTarget || this.frenzyRetarget <= 0) {
-                this.pickFrenzyTarget();
-                this.frenzyRetarget = 12 + Math.random() * 12;
-            }
-            const dx = this.frenzyTarget.x - this.x;
-            const dy = this.frenzyTarget.y - this.y;
-            const d = Math.sqrt(dx * dx + dy * dy);
-            if (d < 40) {
-                this.pickFrenzyTarget();
-                this.frenzyRetarget = 12 + Math.random() * 12;
-            } else {
-                const sp = SKILL_DEFS.frenzy.speed;
-                this.vx = (dx / d) * sp;
-                this.vy = (dy / d) * sp;
+            const sp = SKILL_DEFS.frenzy.speed;
+            const cur = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+            if (cur > 0.01) {
+                this.vx = (this.vx / cur) * sp;
+                this.vy = (this.vy / cur) * sp;
             }
             if (typeof createParticles === 'function' && Math.random() < 0.5) {
                 try { createParticles(this.x, this.y, '#ff8830', 1); } catch (e) {}
             }
         }
 
-        // 磐石核心：錨定中心並吸附對手
+        // 磐石巨像：前 6 秒無敵＋吸附對手；體型維持 titanSize 全程（9 秒），後 3 秒只剩體型
+        if (b.titan > 0 && this.active) {
+            if (opponent && opponent.active && opponent.spin > 0) {
+                const def = SKILL_DEFS.titan;
+                const dx = opponent.x - this.x, dy = opponent.y - this.y;
+                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+                if (dist <= def.radius) {
+                    opponent.vx -= (dx / dist) * def.pull * dt;
+                    opponent.vy -= (dy / dist) * def.pull * dt;
+                }
+            }
+        }
+        if (b.titanSize > 0) {
+            this.radius = this.baseRadius * (SKILL_DEFS.titan.scale || 3);
+        } else if (this.radius !== this.baseRadius) {
+            this.radius = this.baseRadius;
+        }
+        // 磐石核心：錨定畫面中心（無敵）並吸附對手
         if (b.core > 0 && this.active) {
+            const a = this.arenaSize();
+            const cx = a.w / 2, cy = a.h / 2;
+            // 自身強力錨定在中心：被撞開也能每幀拉回，期間無敵（isInvulnerable 涵蓋 core）
             this.vx *= (1 - 0.15 * dt);
             this.vy *= (1 - 0.15 * dt);
+            this.vx += (cx - this.x) * 0.08 * dt;
+            this.vy += (cy - this.y) * 0.08 * dt;
+            this.x += (cx - this.x) * Math.min(1, 0.25 * dt);
+            this.y += (cy - this.y) * Math.min(1, 0.25 * dt);
             if (opponent && opponent.active && opponent.spin > 0) {
                 const def = SKILL_DEFS.core;
                 const dx = opponent.x - this.x, dy = opponent.y - this.y;
@@ -411,12 +548,15 @@ class Beyblade {
         if (this.collisionCooldown > 0) {
             this.collisionCooldown -= dt;
         }
-        // 被撞混亂衰減
+        // 被撞混亂衰減（狂暴亂衝期間不加隨機漂移，保持直線；只由碰撞改變方向）
         if (this.wobble > 0) {
             this.wobble -= dt;
-            // 混亂中陀螺會亂晃：加一點隨機漂移
-            this.vx += (Math.random() - 0.5) * 0.3 * dt;
-            this.vy += (Math.random() - 0.5) * 0.3 * dt;
+            const isFrenzy = !!(this.buffs && this.buffs.frenzy > 0);
+            if (!isFrenzy) {
+                // 混亂中陀螺會亂晃：加一點隨機漂移
+                this.vx += (Math.random() - 0.5) * 0.3 * dt;
+                this.vy += (Math.random() - 0.5) * 0.3 * dt;
+            }
         }
         
         // 記錄軌跡
@@ -444,13 +584,15 @@ class Beyblade {
         this.handleWallCollision();
     }
     
-    // 牆壁碰撞處理（防禦型最硬、攻擊型最脆）
+    // 牆壁碰撞處理（防禦型最硬、攻擊型最脆；狂暴亂衝期間完全彈性反射，入射角＝反射角）
     handleWallCollision() {
-        const damping = 0.7;
+        const isFrenzy = !!(this.buffs && this.buffs.frenzy > 0);
+        // 狂暴亂衝中：完全彈性（damping 1.0），方向只在這裡改變；平時 0.7 會吸能
+        const damping = isFrenzy ? 1.0 : 0.7;
         const wallDmg = this.stats.wallDamage;
         // 無敵狀態撞牆也不扣血
         const wallMult = (typeof this.isInvulnerable === 'function' && this.isInvulnerable()) ? 0 : 1;
-        
+
         if (this.x - this.radius < 0) {
             this.x = this.radius;
             this.vx = -this.vx * damping;
@@ -611,6 +753,29 @@ class Beyblade {
                 ctx.arc(this.x, this.y, this.radius + 10, 0, Math.PI * 2);
                 ctx.strokeStyle = 'rgba(255, 210, 90, 0.95)';
                 ctx.lineWidth = 5;
+                ctx.stroke();
+            }
+            if (this.buffs.titan > 0) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius + 12, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255, 140, 40, 0.95)';
+                ctx.lineWidth = 6;
+                ctx.stroke();
+            } else if (this.buffs.titanSize > 0) {
+                // 巨像結束後 3 秒：只剩體型，無敵已消失（虛線提示）
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius + 12, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255, 140, 40, 0.45)';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([8, 8]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            if (this.buffs.mirror > 0) {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius + 9, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(100, 220, 255, 0.9)';
+                ctx.lineWidth = 4;
                 ctx.stroke();
             }
             if (this.buffs.aura > 0) {
@@ -874,6 +1039,7 @@ class AIController {
         this.decisionTimer = 0;
         this.heldKeys = { up: false, down: false, left: false, right: false };
         this.skillTimer = 120; // 技能評估計時（避免開場秒放）
+        this.autoSkill = true; // 人類託管時設為 false：只自動走位、不自動放招
         this.pickStrategy(true);
     }
 
@@ -1033,7 +1199,7 @@ class AIController {
         const k = this.heldKeys;
         applyControl(b, k.up, k.down, k.left, k.right, dt, b.stats.accel);
         limitSpeed(b);
-        this.useSkills(dt);
+        if (this.autoSkill) this.useSkills(dt);
     }
 
     // 依情境施放特殊技能（只放 CD 就緒的招，並帶隨機評估間隔避免完美連放）
@@ -1050,13 +1216,16 @@ class AIController {
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
         const spinFrac = b.maxSpin ? b.spin / b.maxSpin : 1;
         const id = b.typeId;
-        // 各自特殊技（slot 1）優先
+        // 各自大招優先（每種三招：slot 1＋slot 2）
         if (id === 'attack') {
             if (dist < 380 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
+            if (dist < 450 && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
         } else if (id === 'defense') {
+            if ((dist < 550 || spinFrac < 0.6) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
             if ((dist > 150 || spinFrac < 0.7) && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
         } else {
-            if (dist < 260 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
+            if ((spinFrac < 0.9 || dist < 650) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
+            if (dist < 800 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
         }
         // 共通衝撞（slot 0，CD 短）：中距離就用
         if (dist > 120 && dist < 450 && b.skillReady(0)) { b.tryCastSkill(0, t); return; }
@@ -1067,6 +1236,9 @@ class AIController {
 let player1 = null;
 let player2 = null;
 let aiController = null;
+// 人類託管自動追擊：走位交給 AI，玩家只按技能鍵
+let autoPilot1 = null;
+let autoPilot2 = null;
 
 // 發射系統（來回跑動的計量表：時機決定力道，力道決定初速+旋轉值）
 let launchPower = 0;
@@ -1154,7 +1326,7 @@ function renderSelectCards() {
                 ${(t.skills || []).map((sid, i) => {
                     const sd = SKILL_DEFS[sid];
                     if (!sd) return '';
-                    const keyHint = ((typeof currentPicker !== 'undefined' && currentPicker === 2 && gameMode === 'pvp') ? ['，', '．'] : ['F', 'G'])[i] || '';
+                    const keyHint = ((typeof currentPicker !== 'undefined' && currentPicker === 2 && gameMode === 'pvp') ? ['，', '．', '／'] : ['F', 'G', 'H'])[i] || '';
                     return `<div class="bey-skill ${sd.kind === 'ult' ? 'ult' : ''}"><span>${sd.icon} ${sd.name}</span><span class="skill-key-hint">${keyHint}</span><span class="bey-skill-cd">CD${sd.cooldown}s</span><div class="bey-skill-desc">${sd.desc}</div></div>`;
                 }).join('')}
             </div>
@@ -1247,10 +1419,19 @@ function startRound() {
     player2.launchX = canvas.width - 150;
     player2.launchY = canvas.height / 2;
     
-    // 創建 AI（pvp 時清除舊 AI，避免 pve 切換後仍控制 p2）
+    // 創建 AI（人類陀螺自動追擊走位、只留技能給玩家；pvp 時清除舊 AI，避免 pve 切換後仍控制 p2）
     if (gameMode === 'pve') {
+        // P1 是人類：走位託管、技能手動；P2 是 AI：走位+技能全自動
+        autoPilot1 = new AIController(player1, player2);
+        autoPilot1.autoSkill = false;
+        autoPilot2 = null;
         aiController = new AIController(player2, player1);
     } else {
+        // 雙人：雙方走位都託管，技能各自手動
+        autoPilot1 = new AIController(player1, player2);
+        autoPilot1.autoSkill = false;
+        autoPilot2 = new AIController(player2, player1);
+        autoPilot2.autoSkill = false;
         aiController = null;
     }
     
@@ -1381,14 +1562,14 @@ function skillSlotHTML(bey, slot, keyLabel) {
 function updateSkillHUD() {
     const p1Skills = document.getElementById('p1-skills');
     const p2Skills = document.getElementById('p2-skills');
-    const p1Keys = ['F', 'G'];
-    const p2Keys = ['，', '．'];
+    const p1Keys = ['F', 'G', 'H'];
+    const p2Keys = ['，', '．', '／'];
     if (p1Skills && player1) {
-        const h = [0, 1].map(i => skillSlotHTML(player1, i, p1Keys[i])).join('');
+        const h = player1.skillIds.map((_, i) => skillSlotHTML(player1, i, p1Keys[i] || '')).join('');
         if (h !== lastSkillHTML.p1) { p1Skills.innerHTML = h; lastSkillHTML.p1 = h; }
     }
     if (p2Skills && player2) {
-        const h = [0, 1].map(i => skillSlotHTML(player2, i, p2Keys[i])).join('');
+        const h = player2.skillIds.map((_, i) => skillSlotHTML(player2, i, p2Keys[i] || '')).join('');
         if (h !== lastSkillHTML.p2) { p2Skills.innerHTML = h; lastSkillHTML.p2 = h; }
     }
 }
@@ -1497,18 +1678,70 @@ function limitSpeed(b) {
 
 function handlePlayerInput(dt) {
     if (currentState !== GameState.PLAYING) return;
-    
-    // 玩家 1 控制 (WASD)，加速度與極速依所選陀螺而定
-    if (player1 && player1.active && player1.launched) {
-        applyControl(player1, keys['KeyW'], keys['KeyS'], keys['KeyA'], keys['KeyD'], dt, player1.stats.accel);
-        limitSpeed(player1);
+
+    // 人類陀螺自動追擊：走位由託管 AI 經同一套物理輸出，玩家只負責按技能鍵（F/G、，/．）
+    if (autoPilot1 && player1 && player1.active && player1.launched) {
+        autoPilot1.beyblade = player1;
+        autoPilot1.target = player2;
+        autoPilot1.update(dt);
     }
-    
-    // 玩家 2 控制 (方向鍵) - 只在雙人模式
-    if (gameMode === 'pvp' && player2 && player2.active && player2.launched) {
-        applyControl(player2, keys['ArrowUp'], keys['ArrowDown'], keys['ArrowLeft'], keys['ArrowRight'], dt, player2.stats.accel);
-        limitSpeed(player2);
+
+    if (autoPilot2 && player2 && player2.active && player2.launched) {
+        autoPilot2.beyblade = player2;
+        autoPilot2.target = player1;
+        autoPilot2.update(dt);
     }
+}
+
+// ==================== 旋風分身：更新＋放毒 ====================
+// 分身自動追擊敵方主陀螺（無技能）；毒發作期間對敵方主體與敵方分身放毒
+function emitClonePoison(c, victim) {
+    if (!c || !c.active || c.spin <= 0) return;
+    if (!victim || !victim.active || victim.spin <= 0 || !victim.buffs) return;
+    if ((typeof victim.isInvulnerable === 'function') && victim.isInvulnerable()) return;
+    const def = SKILL_DEFS.mirror;
+    const dx = victim.x - c.x, dy = victim.y - c.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    if (dist <= (def.poisonRadius || 220) + victim.radius && victim.buffs.poisonHitCd <= 0) {
+        victim.spin -= (def.hitDamage || 7);
+        victim.buffs.poison = (def.poisonDuration || 4) * 60;
+        victim.buffs.poisonHitCd = 60;
+        if (typeof addFloatText === 'function') {
+            try { addFloatText(victim.x, victim.y - victim.radius - 16, '☠️ 中毒！', '#88ff88'); } catch (e) {}
+        }
+    }
+}
+
+function updateClones(owner, foe, dt) {
+    if (!owner || !owner.clones || !foe) return;
+    for (const c of owner.clones) {
+        if (!c.active || c.spin <= 0) continue;
+        // 橫衝直撞的分身（狂暴亂衝中）不轉彎：方向只由碰撞改變，這裡不做追擊轉向
+        const isRushing = !!(c.buffs && c.buffs.frenzy > 0);
+        // 簡單追擊敵方主陀螺（與操控同量級加速度＋同限速，公平；僅非橫衝分身）
+        if (foe.active && !isRushing) {
+            const dx = foe.x - c.x, dy = foe.y - c.y;
+            const d = Math.sqrt(dx * dx + dy * dy) || 1;
+            if (d > 1) {
+                c.vx += (dx / d) * c.stats.accel * dt;
+                c.vy += (dy / d) * c.stats.accel * dt;
+            }
+            limitSpeed(c);
+        }
+        if (typeof c.update === 'function') c.update(dt, foe);
+        if (c.clonePoisonTime > 0) c.clonePoisonTime -= dt;
+        if (c.cloneLife > 0) c.cloneLife -= dt;
+        if (c.cloneLife <= 0) { c.active = false; continue; }
+        if (c.clonePoisonTime > 0) {
+            emitClonePoison(c, foe);
+            if (foe.clones) {
+                for (const fc of foe.clones) {
+                    if (fc !== c) emitClonePoison(c, fc);
+                }
+            }
+        }
+    }
+    owner.clones = owner.clones.filter(c => c.active && c.spin > 0 && c.cloneLife > 0);
 }
 
 // ==================== 主迴圈 ====================
@@ -1546,17 +1779,34 @@ function gameLoop(timestamp) {
         // 更新陀螺（人類與 AI 都是先加速度、再統一物理更新，完全公平）
         player1.update(dt, player2);
         player2.update(dt, player1);
-        
-        // 碰撞偵測
+
+        // 更新分身：追擊敵方主陀螺＋放毒
+        updateClones(player1, player2, dt);
+        updateClones(player2, player1, dt);
+
+        // 碰撞偵測（含分身 vs 敵方主體、分身 vs 分身；不打自家本體）
         checkCollision(player1, player2);
+        for (const c of player1.clones) {
+            if (!c.active) continue;
+            checkCollision(c, player2);
+            for (const c2 of player2.clones) {
+                if (c2.active) checkCollision(c, c2);
+            }
+        }
+        for (const c of player2.clones) {
+            if (!c.active) continue;
+            checkCollision(c, player1);
+        }
         
         // 更新粒子與飄字
         updateParticles(dt);
         updateFloatTexts(dt);
         
-        // 繪製陀螺
+        // 繪製陀螺（含分身）
         player1.draw();
         player2.draw();
+        for (const c of player1.clones) c.draw();
+        for (const c of player2.clones) c.draw();
         drawParticles();
         drawFloatTexts();
         
@@ -1583,7 +1833,7 @@ function gameLoop(timestamp) {
 }
 
 // ==================== 事件處理 ====================
-const GAME_KEYS = ['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'KeyG', 'Comma', 'Period'];
+const GAME_KEYS = ['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'KeyG', 'KeyH', 'Comma', 'Period', 'Slash'];
 document.addEventListener('keydown', (e) => {
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     keys[e.code] = true;
@@ -1598,12 +1848,14 @@ document.addEventListener('keydown', (e) => {
         }
     }
 
-    // 特殊技能施放（P1：F/G；P2：，/．，僅雙人模式）
+    // 特殊技能施放（P1：F/G/H；P2：，/．/／，僅雙人模式；烈焰沒有第 3 招，按了也不會觸發）
     if (currentState === GameState.PLAYING) {
         if (e.code === 'KeyF') castSkill(1, 0);
         else if (e.code === 'KeyG') castSkill(1, 1);
+        else if (e.code === 'KeyH') castSkill(1, 2);
         else if (e.code === 'Comma') castSkill(2, 0);
         else if (e.code === 'Period') castSkill(2, 1);
+        else if (e.code === 'Slash') castSkill(2, 2);
     }
 });
 

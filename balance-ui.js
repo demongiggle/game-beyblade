@@ -112,7 +112,7 @@
                     a: ta, b: tb, games: games,
                     winsA: 0, winsB: 0, draws: 0,
                     frames: 0, damageA: 0, damageB: 0,
-                    castsA: [0, 0], castsB: [0, 0]
+                    castsA: [0, 0, 0], castsB: [0, 0, 0]
                 };
                 for (let g = 0; g < games; g++) {
                     const r = SimCore.runBattle(ta, tb, {
@@ -124,7 +124,7 @@
                     else st.draws++;
                     st.frames += r.frames;
                     st.damageA += r.damageA; st.damageB += r.damageB;
-                    for (let i = 0; i < 2; i++) { st.castsA[i] += r.castsA[i]; st.castsB[i] += r.castsB[i]; }
+                    for (let i = 0; i < 3; i++) { st.castsA[i] += (r.castsA[i] || 0); st.castsB[i] += (r.castsB[i] || 0); }
                     done++;
                     if (done % 20 === 0) {
                         const pct = (done / total * 100);
