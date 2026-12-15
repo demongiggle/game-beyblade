@@ -1,110 +1,92 @@
 # ⚔️ 戰鬥陀螺大對戰 · game-beyblade
 
-A zero-dependency HTML5 Canvas Beyblade battle game: pick your top, nail the launch, auto-chase around the arena, and burn off your opponent's spin with collisions + ults. Best-of-3 wins.
+Challenge a friend or take on the AI in this fast, party-ready Beyblade battler. Pick your top, time your launch, and outspin your rival in a best-of-3 showdown.
 
-No build step. No framework. Just open it and play.
+No install. No build. Just open and play.
 
-## ✨ Features
+![HTML5](https://img.shields.io/badge/html5-canvas-orange) ![JS](https://img.shields.io/badge/vanilla-js-yellow) ![No deps](https://img.shields.io/badge/dependencies-zero-green)
 
-- **2 modes:** local 2-player PvP (`👥 雙人對戰`) + vs AI (`🤖 對戰 AI`)
-- **3 bey types** with distinct physics, shapes, and PNG textures (`assets/`, with procedural fallback):
-  - 🔥 **烈焰攻擊型 (Attack)** — fastest, hardest hits, drains spin fast
-  - 🛡️ **磐石防禦型 (Defense)** — big body, takes hits well, slow
-  - 🌀 **旋風持久型 (Stamina)** — longest spin, most agile, wins by outlasting
-- **3 skills per bey:** shared `💥衝撞 Charge` (4s CD) + 2 signature ults each:
-  - Attack: `🌪️狂暴亂衝 Frenzy` (homing dash, 5s invuln) + `🔥烈焰群衝 Legion` (splits into 3, 6s)
-  - Defense: `🧲磐石核心 Core` (teleport to center + pull, 5s invuln) + `⛰️磐石巨像 Titan` (3× size + pull, 6s)
-  - Stamina: `☠️毒霧瀰漫 Poison` (arena-wide poison cloud, 5s) + `👥旋風分身 Mirror` (3 poison clones, 6s)
-- **Skill-based launch:** oscillating power meter — higher energy = faster + longer spin
-- **Autopilot movement:** beys auto-chase; you just time skills (great for party play)
-- **Battle feel:** attacker advantage, knockback + wobble, random bounce, collision sparks, damage numbers, HUD cooldowns
-- **Best-of-3:** first to 2 round wins takes the match; same beys all match
-- **Balance lab included:** seeded simulator shared between game and tools (`sim-core.js`), with browser UI + Node CLI
+## 🎮 Play it
 
-## 🎮 Controls
+**Try it in seconds:**
 
-Movement is automatic — focus on launch timing and skills.
+1. Clone or download this repo:
+   ```bash
+   git clone https://github.com/demongiggle/game-beyblade.git
+   cd game-beyblade
+   ```
+2. Start a local server (recommended so artwork loads reliably):
+   ```bash
+   python3 -m http.server 8000
+   ```
+3. Open http://localhost:8000/ and hit **雙人對戰 (2P)** or **對戰 AI (vs AI)**.
 
-| | Player 1 🔵 | Player 2 🔴 |
+> Tip: you can also just double-click `index.html`, but serving it is more reliable.
+
+## 🕹️ How to play
+
+You don't steer — your bey auto-chases. You time the launch and the skills.
+
+**Launch:** a power bar sweeps back and forth. Release in the high-energy zone to launch faster and spin longer.
+
+**Win a round:** smash into your opponent to drain their spin (`旋轉值`). When it hits zero, they're out. Walls hurt too, so don't get knocked around. First to **2 round wins** takes the match.
+
+### Controls
+
+| | Player 1 🔵 (you in solo) | Player 2 🔴 |
 |---|---|---|
 | Launch | `Space` | `Enter` |
-| Charge (common dash) | `F` | `，` (comma) |
-| Ult 1 | `G` | `．` (period) |
-| Ult 2 | `H` | `／` (slash) |
+| Charge dash | `F` | `，` |
+| Ult 1 | `G` | `．` |
+| Ult 2 | `H` | `／` |
 
-In PVE mode you play Player 1, AI plays Player 2 (same physics, no cheats).
+Watch the HUD — skill icons glow when ready.
 
-Rules in short:
-- Faster bey is the attacker on collision; victim takes knockback + wobble.
-- Spin (`旋轉值`) hitting 0 = eliminated. Wall hits also chip spin.
-- Cooldown icons in the HUD glow when ready.
+### Pick your bey
 
-## 🚀 Quick start
+- 🔥 **烈焰攻擊型 / Attack** — Fast and brutal. Hits hardest, but burns spin quickly. Best if you love aggression.
+- 🛡️ **磐石防禦型 / Defense** — Big, heavy, and hard to knock around. Slower, but forgiving. Best if you're new.
+- 🌀 **旋風持久型 / Stamina** — Spins the longest and moves the sharpest. Best if you like outlasting and poisoning rivals away.
 
-Option 1 — just open it:
-```bash
-# clone
-git clone https://github.com/demongiggle/game-beyblade.git
-cd game-beyblade
+Every bey has 3 moves: a shared `💥衝撞 Charge` dash plus 2 signature ults:
 
-# play (double-click, or serve to avoid any image/CORS quirks)
-open index.html
+- **Attack:** `🌪️狂暴亂衝` locked-on rampage + `🔥烈焰群衝` triple-split charge
+- **Defense:** `🧲磐石核心` center-anchor pull + `⛰️磐石巨像` giant 3× form
+- **Stamina:** `☠️毒霧瀰漫` arena poison cloud + `👥旋風分身` poison clones
+
+Full details (in Traditional Chinese) are on the in-game **📖 操作說明** help screen.
+
+## ✨ Why you'll like it
+
+- 👥 Couch versus on one keyboard, or solo vs a fair AI (same physics as you — no cheats)
+- ⚡ Snappy battles: knockback, wobble, sparks, damage numbers, comeback ults
+- 🎨 Hand-drawn-feel PNG tops with automatic fallback if images can't load
+- 📱 Responsive 900×700 arena that scales to your window
+
+## 🛠️ For builders & tinkerers
+
+Want to tweak balance, add a bey, or learn from the physics? You're welcome here.
+
+```
+index.html      # menus, bey select, help, HUD
+game.js         # battle engine: physics, AI, skills, rendering
+style.css       # arena + UI styling
+assets/         # bey artwork
+sim-core.js     # headless battle simulator (shared with the game)
+balance.html    # visual balance lab — win-rate matrix + suggestions
+balance.js      # CLI version: node balance.js --games 300 --seed 42
 ```
 
-Option 2 — local server (recommended):
-```bash
-# Python
-python3 -m http.server 8000
-# then visit http://localhost:8000/
+Open `balance.html` to run hundreds of simulated battles and see which bey is over- or under-powered, or run it headless:
 
-# or Node
-npx serve .
-```
-
-No `npm install` needed — plain `<canvas>` + vanilla JS + CSS.
-
-## ⚖️ Balance testing
-
-Game physics and the simulator share one source of truth (`sim-core.js` — keep `BEYBLADE_TYPES` / `SKILL_DEFS` / damage formulas in sync with `game.js`).
-
-Browser version:
-```bash
-# open balance.html, set games/seed, hit 開始測試
-# exports JSON / CSV, shows win-rate matrix + tuning suggestions
-```
-
-Node version (headless, seeded):
 ```bash
 node balance.js --games 300 --seed 42
-node balance.js --games 500 --seed 123 --launch-power 85 --json report.json
-node balance.js --help
 ```
 
-Default is 300 games per matchup (9 matchups incl. mirrors = 2700 battles). Target balance band is **45–55%** win rate — the tool warns and suggests stat tweaks outside that.
+## 🤝 Contributing
 
-## 📁 Project structure
-
-```
-.
-├── index.html      # game shell: menu / select / help / launch / HUD / round-end
-├── game.js         # core engine: physics, AI, skills, rendering, input (~2.4k lines)
-├── style.css       # arena + overlay + HUD styling
-├── assets/         # bey PNG textures (attack / defense / stamina)
-├── sim-core.js     # DOM-free simulation core (browser + Node shared)
-├── balance.html    # browser balance lab UI
-├── balance-ui.js   # balance lab frontend
-└── balance.js      # Node balance CLI
-```
-
-Canvas is fixed at `900×700`, responsively scaled via CSS (`min(900px, 95vw)`).
-
-## 🛠️ Tech notes
-
-- Vanilla JS, no dependencies
-- Seeded RNG (`mulberry32`) for reproducible balance runs
-- PNG textures with automatic fallback to procedural drawing if assets fail to load
-- AI uses the same virtual-key physics as human input (no speed/dash cheats)
+Issues and PRs are welcome — new beys, arenas, sound, mobile touch controls, English UI, you name it. If you run the balance lab, include the seed + games count in your PR so others can reproduce it.
 
 ## 📜 License
 
-No license file yet — add one (e.g. MIT) if you want others to reuse this freely.
+No license chosen yet. Until one is added, please treat this as all-rights-reserved — you're free to play and look around, but ask before reusing the code or art.
