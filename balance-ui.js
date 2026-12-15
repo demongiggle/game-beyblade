@@ -36,12 +36,11 @@
         });
         html += '</table>';
 
-        html += '<h2>總勝率 / 均傷 / 均時 / 均施放</h2>';
-        html += '<table class="balance-table"><tr><th>陀螺</th><th>總勝率</th><th>均傷</th><th>均時(s)</th><th>均施放 [1/2/3]</th></tr>';
+        html += '<h2>總勝率 / 均傷 / 均時</h2>';
+        html += '<table class="balance-table"><tr><th>陀螺</th><th>總勝率</th><th>均傷</th><th>均時(s)</th></tr>';
         report.summary.forEach((s) => {
             html += `<tr><td>${esc(s.name)}</td><td>${s.winRate.toFixed(1)}% (${s.wins}/${s.games})</td>` +
-                `<td>${s.avgDamage.toFixed(1)}</td><td>${(s.avgFrames / 60).toFixed(1)}</td>` +
-                `<td>${s.avgCasts.map((c) => c.toFixed(2)).join(' / ')}</td></tr>`;
+                `<td>${s.avgDamage.toFixed(1)}</td><td>${(s.avgFrames / 60).toFixed(1)}</td></tr>`;
         });
         html += '</table>';
 
@@ -112,7 +111,6 @@
                     a: ta, b: tb, games: games,
                     winsA: 0, winsB: 0, draws: 0,
                     frames: 0, damageA: 0, damageB: 0,
-                    castsA: [0, 0, 0], castsB: [0, 0, 0]
                 };
                 for (let g = 0; g < games; g++) {
                     const r = SimCore.runBattle(ta, tb, {
@@ -124,7 +122,6 @@
                     else st.draws++;
                     st.frames += r.frames;
                     st.damageA += r.damageA; st.damageB += r.damageB;
-                    for (let i = 0; i < 3; i++) { st.castsA[i] += (r.castsA[i] || 0); st.castsB[i] += (r.castsB[i] || 0); }
                     done++;
                     if (done % 20 === 0) {
                         const pct = (done / total * 100);

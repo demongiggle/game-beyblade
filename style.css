@@ -269,147 +269,6 @@ h3 {
     margin: 10px;
 }
 
-/* 陀螺選擇 */
-#select-title {
-    margin-bottom: 8px;
-}
-
-#select-hint {
-    color: #ffcc00;
-    font-size: 1.1em;
-    margin-bottom: 20px;
-}
-
-.bey-cards {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(180px, 240px));
-    gap: 16px;
-    margin-bottom: 22px;
-    max-width: 90%;
-    justify-content: center;
-}
-
-.bey-card {
-    background: rgba(0, 60, 120, 0.35);
-    border: 2px solid rgba(0, 170, 255, 0.3);
-    border-radius: 14px;
-    padding: 16px 14px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    text-align: center;
-}
-
-.bey-card:hover {
-    transform: translateY(-3px);
-    border-color: #00aaff;
-}
-
-.bey-card.selected {
-    border-color: #ffcc00;
-    background: rgba(255, 204, 0, 0.12);
-    box-shadow: 0 0 20px rgba(255, 204, 0, 0.4);
-}
-
-.bey-preview {
-    width: 84px;
-    height: 84px;
-    border-radius: 50%;
-    margin: 0 auto 10px;
-    border: 3px solid #fff;
-    position: relative;
-    overflow: hidden;
-    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0.15) 22%, rgba(0,0,0,0.35) 100%);
-}
-
-.bey-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    display: block;
-    animation: bey-spin 6s linear infinite;
-    filter: saturate(1.15) contrast(1.05);
-    pointer-events: none;
-}
-
-@keyframes bey-spin {
-    to { transform: rotate(360deg); }
-}
-
-.bey-preview-attack {
-    background: radial-gradient(circle at 35% 30%, #ffd9a8 0%, #ff6a2a 35%, #7a1505 100%);
-}
-
-.bey-preview-defense {
-    background: radial-gradient(circle at 35% 30%, #d4ffe2 0%, #1db862 40%, #0a3d22 100%);
-}
-
-.bey-preview-stamina {
-    background: radial-gradient(circle at 35% 30%, #efe4ff 0%, #8a4df0 45%, #241055 100%);
-}
-
-.bey-name {
-    font-size: 1.2em;
-    font-weight: bold;
-    color: #fff;
-    margin-bottom: 6px;
-}
-
-.bey-desc {
-    font-size: 0.85em;
-    color: #bbb;
-    line-height: 1.4;
-    margin-bottom: 12px;
-    min-height: 3.2em;
-}
-
-.bey-stats {
-    text-align: left;
-}
-
-.stat-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 4px 0;
-}
-
-.stat-label {
-    width: 36px;
-    font-size: 0.8em;
-    color: #88ccff;
-    flex-shrink: 0;
-}
-
-.stat-track {
-    flex: 1;
-    height: 8px;
-    background: rgba(0, 0, 0, 0.5);
-    border-radius: 4px;
-    overflow: hidden;
-}
-
-.stat-fill {
-    height: 100%;
-    border-radius: 4px;
-}
-
-.stat-attack {
-    background: linear-gradient(90deg, #ff3300, #ff8844);
-}
-
-.stat-defense {
-    background: linear-gradient(90deg, #009944, #66ffaa);
-}
-
-.stat-stamina {
-    background: linear-gradient(90deg, #8833ff, #cc99ff);
-}
-
-.select-actions {
-    display: flex;
-    gap: 14px;
-}
-
 .menu-btn.secondary {
     background: linear-gradient(135deg, #444 0%, #222 100%);
     border-color: #888;
@@ -429,11 +288,6 @@ h3 {
 }
 
 @media (max-width: 700px) {
-    .bey-cards {
-        grid-template-columns: 1fr;
-        max-height: 50vh;
-        overflow-y: auto;
-    }
     h1 {
         font-size: 2em;
     }
@@ -442,151 +296,15 @@ h3 {
     }
 }
 
-/* 特殊技能 HUD */
-.skill-row {
-    display: flex;
-    gap: 6px;
-    margin-top: 8px;
-}
-
-.skill-slot {
-    position: relative;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    padding: 4px 2px;
-    background: rgba(0, 0, 0, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    border-radius: 8px;
-    font-size: 1em;
-    cursor: default;
-}
-
-.skill-slot.ult {
-    border-color: rgba(255, 204, 0, 0.7);
-}
-
-.skill-slot.ready {
-    box-shadow: 0 0 10px rgba(255, 204, 0, 0.55);
-    border-color: #ffcc00;
-    animation: skill-ready 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes skill-ready {
-    from { box-shadow: 0 0 6px rgba(255, 204, 0, 0.35); }
-    to { box-shadow: 0 0 14px rgba(255, 204, 0, 0.8); }
-}
-
-.skill-slot.cooling {
-    opacity: 0.65;
-}
-
-.skill-icon {
-    font-size: 1.1em;
-}
-
-.skill-key {
-    font-size: 0.7em;
-    color: #ffcc00;
-    background: rgba(255, 204, 0, 0.15);
-    border: 1px solid rgba(255, 204, 0, 0.4);
-    border-radius: 4px;
-    padding: 0 4px;
-}
-
-.skill-cd {
-    position: absolute;
-    top: -8px;
-    right: -4px;
-    font-size: 0.7em;
-    font-weight: bold;
-    color: #fff;
-    background: rgba(200, 40, 40, 0.9);
-    border-radius: 8px;
-    padding: 0 6px;
-}
-
-.skill-tip {
-    display: none;
-    position: absolute;
-    bottom: 110%;
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-    max-width: 220px;
-    background: rgba(0, 0, 0, 0.9);
-    border: 1px solid #ffcc00;
-    border-radius: 8px;
-    padding: 6px 10px;
-    font-size: 0.75em;
-    color: #fff;
-    z-index: 20;
-    pointer-events: none;
-    white-space: normal;
-}
-
-.skill-slot:hover .skill-tip {
-    display: block;
-}
-
-/* 選角卡技能列表 */
-.bey-skills {
-    margin-top: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    text-align: left;
-}
-
-.bey-skill {
-    background: rgba(0, 0, 0, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 8px;
-    padding: 6px 8px;
-    font-size: 0.85em;
-    color: #fff;
-}
-
-.bey-skill.ult {
-    border-color: rgba(255, 204, 0, 0.7);
-}
-
-.bey-skill .skill-key-hint {
-    display: inline-block;
-    margin-left: 6px;
-    font-size: 0.8em;
-    color: #ffcc00;
-    border: 1px solid rgba(255, 204, 0, 0.5);
-    border-radius: 4px;
-    padding: 0 5px;
-}
-
-.bey-skill-cd {
-    margin-left: 6px;
-    font-size: 0.8em;
-    color: #88ccff;
-}
-
-.bey-skill-desc {
-    margin-top: 2px;
-    font-size: 0.85em;
-    color: #bbb;
-    line-height: 1.35;
-}
-
-/* 說明／選角頁：內容超高時可捲動（flex 居中會裁掉頂部，改用由上排列＋捲軸） */
-#help-screen,
-#select-screen {
+/* 說明頁：內容超高時可捲動（flex 居中會裁掉頂部，改用由上排列＋捲軸） */
+#help-screen {
     justify-content: flex-start;
     overflow-y: auto;
     padding: 24px 12px;
     gap: 12px;
 }
 
-#help-screen h2,
-#select-screen h2 {
+#help-screen h2 {
     margin-bottom: 0;
     flex-shrink: 0;
 }
@@ -595,8 +313,13 @@ h3 {
     margin-bottom: 0;
 }
 
-#help-screen #btn-back,
-#select-screen .select-actions {
+#help-screen #btn-back {
     flex-shrink: 0;
     margin-bottom: 8px;
 }
+
+.collection, #reward { color: #ffdc74; text-align: center; margin: 0 0 20px; }
+.collection div { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 12px 0; }
+.collection label, .collection small { color: #d8ecff; }
+.collection select { color: white; background: #102542; border: 1px solid #4187ae; padding: 8px; border-radius: 8px; }
+.collection option:disabled { color: #94a8bf; }

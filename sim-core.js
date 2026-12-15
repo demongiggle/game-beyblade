@@ -1,6 +1,5 @@
 // ==================== 戰鬥陀螺：模擬核心（sim-core.js） ====================
 // 零 DOM / 零 canvas，可同時被瀏覽器（balance.html）與 Node（balance.js）引用。
-// 物理與技能公式與 game.js 同源；改數值時請兩邊同步（同步點：BEYBLADE_TYPES / SKILL_DEFS / 傷害公式）。
 // 瀏覽器：window.SimCore；Node：module.exports。
 
 (function (root) {
@@ -10,47 +9,94 @@
     const ARENA_H = 700;
 
     // ---------------- 陀螺數值（與 game.js BEYBLADE_TYPES 一致） ----------------
-    const BEYBLADE_TYPES = {
-        attack: {
-            id: 'attack', name: '烈焰攻擊型', radius: 32,
-            launchSpeedMult: 1.15, spinMaxMult: 3.45, spinDecayMult: 1.35,
-            friction: 0.982, accel: 0.62, maxSpeed: 9.2,
-            attackMult: 1.40, defenseMult: 1.10,
-            knockbackResist: 0.0, wobbleResist: 0.0, wobbleAccMult: 0.25,
-            wallDamage: 3.0,
-            skills: ['charge', 'frenzy', 'legion']
-        },
-        defense: {
-            id: 'defense', name: '磐石防禦型', radius: 39,
-            launchSpeedMult: 0.9, spinMaxMult: 13.2, spinDecayMult: 0.9,
-            friction: 0.986, accel: 0.42, maxSpeed: 7.0,
-            attackMult: 2.4, defenseMult: 0.65,
-            knockbackResist: 0.45, wobbleResist: 0.55, wobbleAccMult: 0.45,
-            wallDamage: 1.2,
-            skills: ['charge', 'core', 'titan']
-        },
-        stamina: {
-            id: 'stamina', name: '旋風持久型', radius: 35,
-            launchSpeedMult: 1.0, spinMaxMult: 11.7, spinDecayMult: 0.55,
-            friction: 0.988, accel: 0.5, maxSpeed: 8.0,
-            attackMult: 3.0, defenseMult: 0.8,
-            knockbackResist: 0.15, wobbleResist: 0.25, wobbleAccMult: 0.5,
-            wallDamage: 2.0,
-            skills: ['charge', 'poison', 'mirror']
-        }
-    };
-    const BEYBLADE_ORDER = ['attack', 'defense', 'stamina'];
+    const catalog = [
+        ['nova','星環','#19e5cc',6], ['ember','赤焰','#ff6738',5],
+        ['tide','潮汐','#36bfff',7], ['bolt','雷光','#e5fc42',4],
+        ['jade','碧峰','#53ee84',8], ['moon','月影','#b08aff',5],
+        ['sun','旭日','#ffa425',9], ['frost','霜刃','#acfaff',6],
+        ['comet','彗星','#ff69be',7], ['storm','風暴','#657aff',8],
+        ['flare','熾陽','#ff364a',6], ['aurora','極光','#2effae',9],
+        ['eclipse','日蝕','#bb52ff',7], ['cosmos','銀河','#d0dcff',10],
+        ['crown','星界王者','#ffcf36',8]
+    ];
+    const abilities = [
+        '星波', '焰爆', '回潮', '雷震', '翠光', '月蝕', '日耀', '冰封',
+        '彗星雨', '風暴眼', '爆炎', '極光幕', '暗日', '銀河震盪', '王者領域'
+    ];
 
-    // ---------------- 技能定義（與 game.js SKILL_DEFS 一致） ----------------
-    const SKILL_DEFS = {
-        charge: { id: 'charge', bey: 'common', slot: 0, kind: 'small', icon: '💥', name: '衝撞', cooldown: 4, duration: 0, desc: '共通技：朝對手方向全力衝撞', dashPower: 5.5 },
-        frenzy: { id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️', name: '狂暴亂衝', cooldown: 10, duration: 5, desc: '開招鎖定敵人方向直線衝刺，途中不轉彎，只在撞牆/撞敵時依物理反射，期間不受傷害', speed: 52.5 },
-        legion: { id: 'legion', bey: 'attack', slot: 2, kind: 'ult', icon: '🔥', name: '烈焰群衝', cooldown: 10, duration: 6, desc: '分身成三個一齊橫衝直撞 6 秒，途中不轉彎，只靠撞牆/撞敵反射，期間不受傷害', clones: 2, cloneSpin: 35 },
-        core: { id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲', name: '磐石核心', cooldown: 8, duration: 5, desc: '瞬移回畫面中心錨定並吸附對手，5 秒無敵', radius: 750, pull: 0.85 },
-        poison: { id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️', name: '毒霧瀰漫', cooldown: 8, duration: 5, desc: '5 秒毒霧擴及全場，命中傷害並中毒 4 秒', radius: 1200, hitDamage: 7, poisonDuration: 4, dps: 2.8 },
-        titan: { id: 'titan', bey: 'defense', slot: 2, kind: 'ult', icon: '⛰️', name: '磐石巨像', cooldown: 8, duration: 6, desc: '體型變大三倍、無敵並吸引敵人 6 秒，結束後維持三倍體型 3 秒（不再無敵、不再吸引）', scale: 3, radius: 750, pull: 0.85, linger: 3 },
-        mirror: { id: 'mirror', bey: 'stamina', slot: 2, kind: 'ult', icon: '👥', name: '旋風分身', cooldown: 8, duration: 6, desc: '分身成三個，每個分身都會放毒 6 秒；分身可被擊破、自身無敵 6 秒，分身在大招結束後再維持 3 秒', clones: 2, cloneSpin: 35, poisonRadius: 220, hitDamage: 7, poisonDuration: 4, dps: 2.8, linger: 3 }
+    const POWER = 3;
+    const effects = {
+        nova: ['近身震暈', (b, t, d) => { if (d < 110) t.wobble = Math.max(t.wobble, 8 * POWER); }],
+        ember: ['灼燒兩秒', (b, t) => { t.burn = 120; }],
+        tide: ['回復旋轉值', b => { b.spin += 9 * POWER; }],
+        bolt: ['電擊干擾操控', (b, t) => { t.wobble = Math.max(t.wobble, 42 * POWER); }],
+        jade: ['解除灼燒與混亂', b => { b.burn = b.wobble = b.slow = 0; b.spin += 5 * POWER; }],
+        moon: ['吸取旋轉值', (b, t) => { t.spin -= 5 * POWER; b.spin += 5 * POWER; }],
+        sun: ['加速追擊', (b, t, d) => { b.vx += (t.x - b.x) * 7 * POWER / (d || 1); b.vy += (t.y - b.y) * 7 * POWER / (d || 1); }],
+        frost: ['冰凍減速', (b, t) => { t.slow = 90 * POWER; }],
+        comet: ['高速追加傷害', b => {}, b => Math.min(10, Math.hypot(b.vx, b.vy))],
+        storm: ['扭轉對手方向', (b, t) => { [t.vx, t.vy] = [-t.vy, t.vx]; }],
+        flare: ['近身爆擊', b => {}, (b, t, d) => d < 140 ? 12 : 0],
+        aurora: ['持續回復三秒', b => { b.regen = 180; }],
+        eclipse: ['延長對手冷卻', (b, t) => { t.cooldown = (t.cooldown || 0) + 90 * POWER; }],
+        cosmos: ['牽引並減速', (b, t) => { t.vx = (b.x - t.x) * 0.05 * POWER; t.vy = (b.y - t.y) * 0.05 * POWER; t.slow = 45 * POWER; }],
+        crown: ['回血並使對手急停混亂', (b, t) => { b.spin += 20 * POWER; t.vx = t.vy = 0; t.wobble = Math.max(t.wobble, 60 * POWER); }]
     };
+
+    function tickAbility(b, dt) {
+        b.cooldown = Math.max(0, (b.cooldown || 0) - dt);
+        b.pulse = Math.max(0, (b.pulse || 0) - dt);
+        if (b.regen > 0) b.spin = Math.min(b.maxSpin, b.spin + Math.min(dt, b.regen) * POWER / 10);
+        if (b.burn > 0) b.spin -= Math.min(dt, b.burn) * POWER / 20;
+        if (b.slow > 0) {
+            const drag = Math.pow(0.9, Math.min(dt, b.slow));
+            b.vx *= drag;
+            b.vy *= drag;
+        }
+        for (const key of ['regen', 'burn', 'slow']) if (b[key] > 0) b[key] -= dt;
+    }
+
+    function castAbility(a, b, both = false) {
+        if (!a.active || !b.active || a.spin <= 0 || b.spin <= 0) return false;
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const casts = (both ? [[a, b], [b, a]] : [[a, b]])
+            .filter(([user]) => !(user.cooldown > 0) && distance <= user.stats.ability.range);
+        // 先判定雙方資格，再結算效果，避免先手擊破取消另一方出招。
+        for (const [user, target] of casts) {
+            const skill = user.stats.ability;
+            user.cooldown = skill.cooldown;
+            user.pulse = 48;
+            user.fxAngle = Math.atan2(target.y - user.y, target.x - user.x);
+            const bonus = effects[user.typeId][2];
+            const damage = skill.damage + (bonus ? POWER * bonus(user, target, distance) : 0);
+            target.spin -= damage;
+            if (typeof user.dealt === 'number') user.dealt += damage;
+        }
+        for (const [user, target] of casts) effects[user.typeId][1](user, target, distance);
+        if (casts.length) for (const top of [a, b]) {
+            top.spin = Math.max(0, Math.min(top.maxSpin, top.spin));
+            if (top.spin === 0) top.active = false;
+        }
+        return casts.length > 0;
+    }
+
+    const BEYBLADE_ORDER = catalog.map(row => row[0]);
+    const BEYBLADE_TYPES = {};
+    catalog.forEach(([id, name, color, blades], i) => {
+        BEYBLADE_TYPES[id] = {
+            ability: {
+                name: abilities[i], damage: (12 + i * 3) * POWER, range: 180 + i * 12,
+                cooldown: 480 - i * 10, description: effects[id][0]
+            },
+            id, name, color, blades, glowColor: color, radius: 36,
+            launchSpeedMult: 1.18 + i * 0.01, spinMaxMult: 4.2 + i * 0.09,
+            spinDecayMult: 0.76 - i * 0.01, friction: 0.986,
+            accel: 0.65 + i * 0.01, maxSpeed: 9.6 + i * 0.16,
+            attackMult: 1.5 + i * 0.04, defenseMult: 0.75 - i * 0.015,
+            knockbackResist: 0.25 + i * 0.015, wobbleResist: 0.5 + i * 0.015,
+            wobbleAccMult: 0.7 + i * 0.015, wallDamage: 1.6 - i * 0.04
+        };
+    });
 
     // ---------------- 可播種 RNG ----------------
     function mulberry32(seed) {
@@ -70,7 +116,7 @@
     // ---------------- 模擬用陀螺 ----------------
     class SimBey {
         constructor(x, y, typeId) {
-            const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.attack;
+            const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.nova;
             this.x = x; this.y = y;
             this.vx = 0; this.vy = 0;
             this.typeId = t.id;
@@ -80,16 +126,7 @@
             this.launched = false; this.active = true;
             this.collisionCooldown = 0;
             this.wobble = 0;
-            this.skillIds = (t.skills || []).slice(0, 3);
-            this.cooldowns = this.skillIds.map(function () { return 0; });
-            this.buffs = { frenzy: 0, core: 0, aura: 0, poison: 0, poisonHitCd: 0, titan: 0, titanSize: 0, mirror: 0 };
-            this.baseRadius = t.radius;
-            this.clones = []; // 旋風分身陣列
-            this.frenzyTarget = null;
-            this.frenzyRetarget = 0;
-            this.poisonSrc = null;
-            this.skillCasts = this.skillIds.map(function () { return 0; });
-            this.dealt = 0; // 累計造成的旋轉傷害（含技能與反射）
+            this.dealt = 0; // 累計造成的旋轉傷害
         }
         launch(power, angle) {
             const p = Math.max(0, Math.min(100, power));
@@ -101,224 +138,23 @@
             this.launched = true;
             this.active = true;
         }
-        skillDef(slot) { return SKILL_DEFS[this.skillIds[slot]]; }
-        skillReady(slot) {
-            return this.launched && this.active && this.spin > 0 && this.cooldowns[slot] <= 0;
-        }
-        isInvulnerable() { return (this.buffs.frenzy > 0) || (this.buffs.core > 0) || (this.buffs.titan > 0) || (this.buffs.mirror > 0); }
-        getEffectiveMaxSpeed() {
-            if (this.buffs.frenzy > 0) return SKILL_DEFS.frenzy.speed;
-            return this.stats.maxSpeed;
-        }
-        pickFrenzyTarget() {
-            const m = 80;
-            this.frenzyTarget = {
-                x: m + R() * (ARENA_W - m * 2),
-                y: m + R() * (ARENA_H - m * 2)
-            };
-        }
-        tryCastSkill(slot, opp) {
-            if (slot < 0 || slot >= this.skillIds.length) return false;
-            if (!this.launched || !this.active || this.spin <= 0) return false;
-            if (this.cooldowns[slot] > 0) return false;
-            const def = this.skillDef(slot);
-            if (!def) return false;
-            switch (def.id) {
-                case 'charge': {
-                    let dx = this.vx, dy = this.vy;
-                    if (opp) { dx = opp.x - this.x; dy = opp.y - this.y; }
-                    if (Math.sqrt(dx * dx + dy * dy) < 0.5) { dx = 1; dy = 0; }
-                    const d = Math.sqrt(dx * dx + dy * dy) || 1;
-                    this.vx += (dx / d) * def.dashPower;
-                    this.vy += (dy / d) * def.dashPower;
-                    break;
-                }
-                case 'frenzy': {
-                    // 開招鎖定敵人方向直線衝刺（與 game.js 同源）：途中不轉彎，只靠碰撞改變方向
-                    this.buffs.frenzy = def.duration * 60;
-                    this.frenzyTarget = null;
-                    this.frenzyRetarget = 0;
-                    const sp0 = def.speed || 10.5;
-                    let dx0 = 1, dy0 = 0;
-                    if (opp) { dx0 = opp.x - this.x; dy0 = opp.y - this.y; }
-                    else { dx0 = this.vx; dy0 = this.vy; }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = this.vx; dy0 = this.vy; }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = 1; dy0 = 0; }
-                    const d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1;
-                    this.vx = (dx0 / d0) * sp0;
-                    this.vy = (dy0 / d0) * sp0;
-                    break;
-                }
-                case 'legion': {
-                    // 烈焰大招二（與 game.js 同源）：分身成三個一齊橫衝直撞 6 秒（沿用狂暴亂衝機制）
-                    const rushDur = (def.duration || 6) * 60;
-                    const rsp = SKILL_DEFS.frenzy.speed;
-                    this.buffs.frenzy = rushDur;
-                    let ldx = 1, ldy = 0;
-                    if (opp) { ldx = opp.x - this.x; ldy = opp.y - this.y; }
-                    else { ldx = this.vx; ldy = this.vy; }
-                    if (Math.sqrt(ldx * ldx + ldy * ldy) < 0.5) { ldx = this.vx; ldy = this.vy; }
-                    if (Math.sqrt(ldx * ldx + ldy * ldy) < 0.5) { ldx = 1; ldy = 0; }
-                    const ld = Math.sqrt(ldx * ldx + ldy * ldy) || 1;
-                    this.vx = (ldx / ld) * rsp;
-                    this.vy = (ldy / ld) * rsp;
-                    this.clones = [];
-                    const n = def.clones || 2;
-                    for (let k = 0; k < n; k++) {
-                        const ang = (k / n) * Math.PI * 2 + R() * 0.5;
-                        const sx = Math.max(this.baseRadius, Math.min(ARENA_W - this.baseRadius, this.x + Math.cos(ang) * 80));
-                        const sy = Math.max(this.baseRadius, Math.min(ARENA_H - this.baseRadius, this.y + Math.sin(ang) * 80));
-                        const c = new SimBey(sx, sy, 'attack');
-                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
-                        c.isClone = true;
-                        c.spin = c.maxSpin = (def.cloneSpin || 35);
-                        c.cloneLife = rushDur;
-                        c.clonePoisonTime = 0;
-                        c.launched = true; c.active = true;
-                        let cdx = 1, cdy = 0;
-                        if (opp) { cdx = opp.x - sx; cdy = opp.y - sy; }
-                        if (Math.sqrt(cdx * cdx + cdy * cdy) < 0.5) { cdx = Math.cos(ang); cdy = Math.sin(ang); }
-                        const cd = Math.sqrt(cdx * cdx + cdy * cdy) || 1;
-                        c.vx = (cdx / cd) * rsp;
-                        c.vy = (cdy / cd) * rsp;
-                        c.buffs.frenzy = rushDur;
-                        this.clones.push(c);
-                    }
-                    break;
-                }
-                case 'core':
-                    this.x = ARENA_W / 2; this.y = ARENA_H / 2;
-                    this.vx = 0; this.vy = 0;
-                    this.buffs.core = def.duration * 60;
-                    break;
-                case 'poison':
-                    this.buffs.aura = def.duration * 60;
-                    break;
-                case 'titan': {
-                    // 磐石大招二（與 game.js 同源）：三倍體型、無敵＋吸引 6 秒，之後維持體型 3 秒
-                    this.buffs.titan = (def.duration || 6) * 60;
-                    this.buffs.titanSize = ((def.duration || 6) + (def.linger || 3)) * 60;
-                    this.radius = this.baseRadius * (def.scale || 3);
-                    break;
-                }
-                case 'mirror': {
-                    // 旋風大招二（與 game.js 同源）：分身成三個，分身放毒 6 秒；分身可破、本體無敵 6 秒；分身再留 3 秒
-                    this.buffs.mirror = (def.duration || 6) * 60;
-                    this.clones = [];
-                    const n = def.clones || 2;
-                    for (let k = 0; k < n; k++) {
-                        const ang = (k / n) * Math.PI * 2 + R() * 0.5;
-                        const sx = Math.max(this.baseRadius, Math.min(ARENA_W - this.baseRadius, this.x + Math.cos(ang) * 80));
-                        const sy = Math.max(this.baseRadius, Math.min(ARENA_H - this.baseRadius, this.y + Math.sin(ang) * 80));
-                        const c = new SimBey(sx, sy, 'stamina');
-                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
-                        c.isClone = true;
-                        c.spin = c.maxSpin = (def.cloneSpin || 35);
-                        c.cloneLife = ((def.duration || 6) + (def.linger || 3)) * 60;
-                        c.clonePoisonTime = (def.duration || 6) * 60;
-                        c.launched = true; c.active = true;
-                        c.vx = this.vx * 0.5 + Math.cos(ang) * 3;
-                        c.vy = this.vy * 0.5 + Math.sin(ang) * 3;
-                        this.clones.push(c);
-                    }
-                    break;
-                }
-                default: return false;
-            }
-            this.cooldowns[slot] = def.cooldown * 60;
-            this.skillCasts[slot]++;
-            return true;
-        }
-        updateSkills(dt, opp) {
-            for (let i = 0; i < this.cooldowns.length; i++) if (this.cooldowns[i] > 0) this.cooldowns[i] -= dt;
-            const b = this.buffs;
-            for (const k of ['frenzy', 'core', 'aura', 'poison', 'titan', 'titanSize', 'mirror']) if (b[k] > 0) b[k] -= dt;
-            if (b.poisonHitCd > 0) b.poisonHitCd -= dt;
-            // 狂暴亂衝（與 game.js 同源）：直線衝刺，途中不轉彎；方向只由撞牆/撞敵改變
-            if (b.frenzy > 0 && this.active) {
-                const sp = SKILL_DEFS.frenzy.speed;
-                const cur = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-                if (cur > 0.01) {
-                    this.vx = (this.vx / cur) * sp;
-                    this.vy = (this.vy / cur) * sp;
-                }
-            }
-            // 磐石巨像（與 game.js 同源）：前 6 秒無敵＋吸附；體型維持 titanSize 全程，後 3 秒只剩體型
-            if (b.titan > 0 && this.active) {
-                if (opp && opp.active && opp.spin > 0) {
-                    const tdef = SKILL_DEFS.titan;
-                    const tdx = opp.x - this.x, tdy = opp.y - this.y;
-                    const tdist = Math.sqrt(tdx * tdx + tdy * tdy) || 1;
-                    if (tdist <= tdef.radius) {
-                        opp.vx -= (tdx / tdist) * tdef.pull * dt;
-                        opp.vy -= (tdy / tdist) * tdef.pull * dt;
-                    }
-                }
-            }
-            if (b.titanSize > 0) {
-                this.radius = this.baseRadius * (SKILL_DEFS.titan.scale || 3);
-            } else if (this.radius !== this.baseRadius) {
-                this.radius = this.baseRadius;
-            }
-            if (b.core > 0 && this.active) {
-                const cx = ARENA_W / 2, cy = ARENA_H / 2;
-                // 自身強力錨定在中心（與 game.js 同源），期間無敵
-                this.vx *= (1 - 0.15 * dt);
-                this.vy *= (1 - 0.15 * dt);
-                this.vx += (cx - this.x) * 0.08 * dt;
-                this.vy += (cy - this.y) * 0.08 * dt;
-                this.x += (cx - this.x) * Math.min(1, 0.25 * dt);
-                this.y += (cy - this.y) * Math.min(1, 0.25 * dt);
-                if (opp && opp.active && opp.spin > 0) {
-                    const def = SKILL_DEFS.core;
-                    const dx = opp.x - this.x, dy = opp.y - this.y;
-                    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                    if (dist <= def.radius) {
-                        opp.vx -= (dx / dist) * def.pull * dt;
-                        opp.vy -= (dy / dist) * def.pull * dt;
-                    }
-                }
-            }
-            if (b.aura > 0 && this.active && opp && opp.buffs && opp.active && opp.spin > 0) {
-                const def = SKILL_DEFS.poison;
-                const dx = opp.x - this.x, dy = opp.y - this.y;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                if (dist <= def.radius + opp.radius && !opp.isInvulnerable() && opp.buffs.poisonHitCd <= 0) {
-                    opp.spin -= def.hitDamage;
-                    opp.buffs.poison = def.poisonDuration * 60;
-                    opp.buffs.poisonHitCd = 60;
-                    opp.poisonSrc = this;
-                    this.dealt += def.hitDamage;
-                }
-            }
-            if (b.poison > 0 && this.active && this.spin > 0 && !this.isInvulnerable()) {
-                const dot = (SKILL_DEFS.poison.dps / 60) * dt;
-                this.spin -= dot;
-                if (this.poisonSrc) this.poisonSrc.dealt += dot;
-            }
-            if (this.spin < 0) this.spin = 0;
-        }
         update(dt, opp) {
+            tickAbility(this, dt);
             if (!this.active) return;
             this.x += this.vx * dt;
             this.y += this.vy * dt;
             const f = this.stats.friction;
             this.vx *= f; this.vy *= f;
             const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-            // 分身不自然耗損（靠存在時間消失）；無敵者也不耗損
-            if (this.launched && !this.isInvulnerable() && !this.isClone) {
+            if (this.launched) {
                 this.spin -= 0.04 * dt * (1 + speed * 0.05) * this.stats.spinDecayMult;
             }
             if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
             if (this.wobble > 0) {
                 this.wobble -= dt;
-                // 狂暴亂衝期間不加隨機漂移（與 game.js 同源），保持直線
-                if (!(this.buffs && this.buffs.frenzy > 0)) {
-                    this.vx += (R() - 0.5) * 0.3 * dt;
-                    this.vy += (R() - 0.5) * 0.3 * dt;
-                }
+                this.vx += (R() - 0.5) * 0.3 * dt;
+                this.vy += (R() - 0.5) * 0.3 * dt;
             }
-            this.updateSkills(dt, opp);
             if (this.spin <= 0) {
                 this.spin = 0;
                 this.active = false;
@@ -326,11 +162,8 @@
             this.handleWall();
         }
         handleWall() {
-            const isFrenzy = !!(this.buffs && this.buffs.frenzy > 0);
-            // 狂暴亂衝期間完全彈性反射（與 game.js 同源），入射角＝反射角
-            const damping = isFrenzy ? 1.0 : 0.7;
-            const mult = this.isInvulnerable() ? 0 : 1;
-            const dmg = this.stats.wallDamage * mult;
+            const damping = 0.7;
+            const dmg = this.stats.wallDamage;
             if (this.x - this.radius < 0) { this.x = this.radius; this.vx = -this.vx * damping; this.spin -= dmg; }
             if (this.x + this.radius > ARENA_W) { this.x = ARENA_W - this.radius; this.vx = -this.vx * damping; this.spin -= dmg; }
             if (this.y - this.radius < 0) { this.y = this.radius; this.vy = -this.vy * damping; this.spin -= dmg; }
@@ -341,8 +174,6 @@
     }
 
     function applyControl(b, up, down, left, right, dt, accel) {
-        // 狂暴亂衝／磐石核心期間不受操控
-        if (b.buffs && (b.buffs.frenzy > 0 || b.buffs.core > 0)) return;
         let acc = accel;
         if (b.wobble > 0) {
             acc *= b.stats.wobbleAccMult;
@@ -357,14 +188,14 @@
 
     function limitSpeed(b) {
         const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-        const max = (typeof b.getEffectiveMaxSpeed === 'function') ? b.getEffectiveMaxSpeed() : b.stats.maxSpeed;
+        const max = b.stats.maxSpeed;
         if (s > max) {
             b.vx = (b.vx / s) * max;
             b.vy = (b.vy / s) * max;
         }
     }
 
-    // 與 game.js checkCollision 同源（含隨機彈性、偏轉、攻防乘區＋技能修正）
+    // 與 game.js checkCollision 同源（含隨機彈性、偏轉、攻防乘區）
     function collide(b1, b2) {
         if (!b1.active || !b2.active) return false;
         if (!b1.launched || !b2.launched) return false;
@@ -394,7 +225,7 @@
             const advantage = Math.min(2.0, 1 + Math.abs(speedDiff) * 0.12);
             const dirSign = defender === b2 ? 1 : -1;
             const knockMult = (1 - defender.stats.knockbackResist) * attacker.stats.attackMult;
-            const extraPush = impact * 0.55 * advantage * knockMult * (0.8 + R() * 0.5);
+            const extraPush = impact * 0.1375 * advantage * knockMult * (0.8 + R() * 0.5);
             defender.vx += nx * extraPush * dirSign;
             defender.vy += ny * extraPush * dirSign;
             attacker.vx -= nx * impact * 0.12 * dirSign;
@@ -411,23 +242,18 @@
         });
         const randSpin = 0.8 + R() * 0.6;
         if (defender) {
-            const defInv = defender.isInvulnerable();
-            const atkInv = attacker.isInvulnerable();
-            if (!defInv) {
-                const dmg = impact * (0.6 + R() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
-                defender.spin -= dmg;
-                attacker.dealt += dmg;
-            }
-            if (!atkInv) attacker.spin -= impact * (0.22 + R() * 0.15) * randSpin * attacker.stats.defenseMult;
-            if (!defInv) defender.wobble = (35 + impact * 5 + R() * 20) * (1 - defender.stats.wobbleResist);
-            if (!atkInv) attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
+            const dmg = impact * (0.6 + R() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
+            defender.spin -= dmg;
+            attacker.dealt += dmg;
+        attacker.spin -= impact * (0.22 + R() * 0.15) * randSpin * attacker.stats.defenseMult;
+        defender.wobble = (35 + impact * 5 + R() * 20) * (1 - defender.stats.wobbleResist);
+        attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
         } else {
             const spinLoss = impact * 0.5 * randSpin;
-            const d1 = b1.isInvulnerable(), d2 = b2.isInvulnerable();
-            if (!d1) { const dd = spinLoss * b2.stats.attackMult * b1.stats.defenseMult; b1.spin -= dd; b2.dealt += dd; }
-            if (!d2) { const dd = spinLoss * b1.stats.attackMult * b2.stats.defenseMult; b2.spin -= dd; b1.dealt += dd; }
-            if (!d1) b1.wobble = Math.max(b1.wobble, (12 + R() * 10) * (1 - b1.stats.wobbleResist));
-            if (!d2) b2.wobble = Math.max(b2.wobble, (12 + R() * 10) * (1 - b2.stats.wobbleResist));
+            { const dd = spinLoss * b2.stats.attackMult * b1.stats.defenseMult; b1.spin -= dd; b2.dealt += dd; }
+            { const dd = spinLoss * b1.stats.attackMult * b2.stats.defenseMult; b2.spin -= dd; b1.dealt += dd; }
+            b1.wobble = Math.max(b1.wobble, (12 + R() * 10) * (1 - b1.stats.wobbleResist));
+            b2.wobble = Math.max(b2.wobble, (12 + R() * 10) * (1 - b2.stats.wobbleResist));
         }
         b1.collisionCooldown = 8 + R() * 6;
         b2.collisionCooldown = 8 + R() * 6;
@@ -438,7 +264,7 @@
         return true;
     }
 
-    // ---------------- Headless Bot（沿用 game.js 五種走位＋技能策略的簡化版） ----------------
+    // ---------------- Headless Bot（沿用 game.js 五種走位的簡化版） ----------------
     class SimBot {
         constructor(bey, target) {
             this.b = bey; this.t = target;
@@ -448,15 +274,10 @@
             this.jitterX = 0; this.jitterY = 0; this.jitterTimer = 0;
             this.decisionTimer = 0;
             this.held = { up: false, down: false, left: false, right: false };
-            this.skillTimer = 120 + R() * 120;
             this.pick(true);
         }
         pick(initial) {
-            const id = this.b.typeId;
-            let pool;
-            if (id === 'attack') pool = ['rush', 'rush', 'intercept', 'flank', 'harass'];
-            else if (id === 'defense') pool = ['ambush', 'intercept', 'rush', 'flank', 'harass'];
-            else pool = ['harass', 'flank', 'intercept', 'rush', 'ambush'];
+            const pool = ['rush', 'intercept', 'ambush', 'flank', 'harass'];
             let next = this.strategy;
             if (pool.length > 1) {
                 let guard = 0;
@@ -523,26 +344,6 @@
             const d = Math.sqrt(dxn * dxn + dyn * dyn) || 1;
             return { x: dxn / d, y: dyn / d };
         }
-        useSkills() {
-            const b = this.b, t = this.t;
-            if (!b.active || !b.launched || b.spin <= 0 || !t.active) return;
-            const dx = t.x - b.x, dy = t.y - b.y;
-            const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-            const frac = b.maxSpin ? b.spin / b.maxSpin : 1;
-            const id = b.typeId;
-            // 各自大招優先（磐石/旋風有兩招大招：slot 1＋slot 2）
-            if (id === 'attack') {
-                if (dist < 380 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-                if (dist < 450 && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-            } else if (id === 'defense') {
-                if ((dist < 550 || frac < 0.6) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-                if ((dist > 150 || frac < 0.7) && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-            } else {
-                if ((frac < 0.9 || dist < 650) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-                if (dist < 800 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-            }
-            if (dist > 120 && dist < 450 && b.skillReady(0)) { b.tryCastSkill(0, t); return; }
-        }
         update(dt) {
             const b = this.b, t = this.t;
             if (!b.active || !b.launched || !t.active) return;
@@ -567,61 +368,9 @@
             const k = this.held;
             applyControl(b, k.up, k.down, k.left, k.right, dt, b.stats.accel);
             limitSpeed(b);
-            this.skillTimer -= dt;
-            if (this.skillTimer <= 0) {
-                this.skillTimer = 30 + R() * 30;
-                this.useSkills();
-            }
         }
     }
 
-    // ---------------- 分身更新（與 game.js updateClones 同源的確定性版本） ----------------
-    // 分身追擊敵方主陀螺；毒發作期間對敵方主體與敵方分身放毒，傷害記在主人帳上
-    function clonePoisonOne(c, owner, victim) {
-        if (!c || !c.active || c.spin <= 0) return;
-        if (!victim || !victim.active || victim.spin <= 0 || !victim.buffs) return;
-        if (victim.isInvulnerable()) return;
-        const def = SKILL_DEFS.mirror;
-        const dx = victim.x - c.x, dy = victim.y - c.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        if (dist <= (def.poisonRadius || 220) + victim.radius && victim.buffs.poisonHitCd <= 0) {
-            victim.spin -= (def.hitDamage || 7);
-            victim.buffs.poison = (def.poisonDuration || 4) * 60;
-            victim.buffs.poisonHitCd = 60;
-            victim.poisonSrc = owner;
-            owner.dealt += (def.hitDamage || 7);
-        }
-    }
-    function updateSimClones(owner, foe, dt) {
-        if (!owner || !owner.clones || !foe) return;
-        for (const c of owner.clones) {
-            if (!c.active || c.spin <= 0) continue;
-            // 橫衝直撞的分身不轉彎（與 game.js 同源）
-            const isRushing = !!(c.buffs && c.buffs.frenzy > 0);
-            if (foe.active && !isRushing) {
-                const dx = foe.x - c.x, dy = foe.y - c.y;
-                const d = Math.sqrt(dx * dx + dy * dy) || 1;
-                if (d > 1) {
-                    c.vx += (dx / d) * c.stats.accel * dt;
-                    c.vy += (dy / d) * c.stats.accel * dt;
-                }
-                limitSpeed(c);
-            }
-            c.update(dt, foe);
-            if (c.clonePoisonTime > 0) c.clonePoisonTime -= dt;
-            if (c.cloneLife > 0) c.cloneLife -= dt;
-            if (c.cloneLife <= 0) { c.active = false; continue; }
-            if (c.clonePoisonTime > 0) {
-                clonePoisonOne(c, owner, foe);
-                if (foe.clones) {
-                    for (const fc of foe.clones) {
-                        if (fc !== c) clonePoisonOne(c, owner, fc);
-                    }
-                }
-            }
-        }
-        owner.clones = owner.clones.filter(function (c) { return c.active && c.spin > 0 && c.cloneLife > 0; });
-    }
 
     // ---------------- 單場對戰 ----------------
     function runBattle(typeA, typeB, opts) {
@@ -639,22 +388,12 @@
         let frames = 0;
         const dt = 1;
         for (frames = 0; frames < maxFrames; frames++) {
+            castAbility(a, b, true);
             botA.update(dt);
             botB.update(dt);
-            updateSimClones(a, b, dt);
-            updateSimClones(b, a, dt);
             a.update(dt, b);
             b.update(dt, a);
             collide(a, b);
-            for (const c of a.clones) {
-                if (!c.active) continue;
-                collide(c, b);
-                for (const c2 of b.clones) { if (c2.active) collide(c, c2); }
-            }
-            for (const c of b.clones) {
-                if (!c.active) continue;
-                collide(c, a);
-            }
             const aDead = !a.active && a.spin <= 0;
             const bDead = !b.active && b.spin <= 0;
             if (aDead || bDead) break;
@@ -675,7 +414,6 @@
         return {
             winner: winner, frames: frames,
             damageA: a.dealt, damageB: b.dealt,
-            castsA: a.skillCasts.slice(), castsB: b.skillCasts.slice(),
             spinA: a.spin, spinB: b.spin
         };
     }
@@ -692,7 +430,6 @@
                     a: ta, b: tb, games: games,
                     winsA: 0, winsB: 0, draws: 0,
                     frames: 0, damageA: 0, damageB: 0,
-                    castsA: [0, 0, 0], castsB: [0, 0, 0]
                 };
                 for (let g = 0; g < games; g++) {
                     const r = runBattle(ta, tb, {
@@ -705,7 +442,6 @@
                     else st.draws++;
                     st.frames += r.frames;
                     st.damageA += r.damageA; st.damageB += r.damageB;
-                    for (let i = 0; i < 3; i++) { st.castsA[i] += (r.castsA[i] || 0); st.castsB[i] += (r.castsB[i] || 0); }
                 }
                 pairs.push(st);
             });
@@ -718,7 +454,7 @@
     function buildReport(pairs) {
         const totals = {};
         BEYBLADE_ORDER.forEach(function (t) {
-            totals[t] = { games: 0, wins: 0, damageDealt: 0, frames: 0, casts: [0, 0, 0] };
+            totals[t] = { games: 0, wins: 0, damageDealt: 0, frames: 0 };
         });
         pairs.forEach(function (p) {
             const ta = totals[p.a], tb = totals[p.b];
@@ -726,7 +462,6 @@
             ta.wins += p.winsA; tb.wins += p.winsB;
             ta.damageDealt += p.damageA; tb.damageDealt += p.damageB;
             ta.frames += p.frames; tb.frames += p.frames;
-            for (let i = 0; i < 3; i++) { ta.casts[i] += (p.castsA[i] || 0); tb.casts[i] += (p.castsB[i] || 0); }
         });
         const summary = BEYBLADE_ORDER.map(function (t) {
             const s = totals[t];
@@ -736,7 +471,6 @@
                 winRate: pct(s.wins, s.games),
                 avgDamage: s.games ? s.damageDealt / s.games : 0,
                 avgFrames: s.games ? s.frames / s.games : 0,
-                avgCasts: s.casts.map(function (c) { return s.games ? c / s.games : 0; })
             };
         });
         const warnings = [];
@@ -773,13 +507,6 @@
                 `attackMult ${atkDelta}（調傷害）`,
                 `spinDecayMult ${decayDelta}（耗損${dir > 0 ? '變慢' : '變快'}）`
             ];
-            if (s.bey === 'attack') {
-                changes.push(excess > 0 ? '狂暴亂衝：duration -1s 或 cooldown +2s（二選一）；烈焰群衝：cloneSpin -5（二選一）' : '狂暴亂衝：duration +1s 或 cooldown -1s（二選一）');
-            } else if (s.bey === 'defense') {
-                changes.push(excess > 0 ? '磐石核心：pull -0.1 或 radius -80（二選一）；磐石巨像：duration -1s（二選一）' : '磐石核心：pull +0.1 或 cooldown -1s（二選一）');
-            } else {
-                changes.push(excess > 0 ? '毒霧瀰漫：dps -0.5 或 hitDamage -1（二選一）；旋風分身：cloneSpin -5（二選一）' : '毒霧瀰漫：dps +0.5 或 cooldown -1s（二選一）');
-            }
             out.push({
                 bey: s.bey, name: s.name, winRate: s.winRate,
                 action: excess > 0 ? 'nerf' : 'buff',
@@ -791,9 +518,9 @@
     }
 
     const api = {
+        castAbility, tickAbility,
         ARENA_W: ARENA_W, ARENA_H: ARENA_H,
         BEYBLADE_TYPES: BEYBLADE_TYPES, BEYBLADE_ORDER: BEYBLADE_ORDER,
-        SKILL_DEFS: SKILL_DEFS,
         mulberry32: mulberry32, setRng: setRng,
         SimBey: SimBey, SimBot: SimBot,
         runBattle: runBattle, runMatrix: runMatrix,

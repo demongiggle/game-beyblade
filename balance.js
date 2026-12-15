@@ -2,7 +2,7 @@
 // ==================== 陀螺平衡測試（Node 版） ====================
 // 用法：
 //   node balance.js [--games 300] [--seed 42] [--launch-power 85] [--max-frames 3600] [--json report.json] [--no-suggest]
-// 預設每對戰組合 300 場（含鏡像內戰共 9 宮格，2700 場）。
+// 預設每對戰組合 300 場（含鏡像內戰共 225 宮格，67500 場）。
 // 只輸出報告與改值建議，不修改任何遊戲檔案。
 
 const SimCore = require('./sim-core.js');
@@ -57,9 +57,9 @@ function main() {
         console.log(row);
     });
 
-    console.log('\n== 總勝率 / 平均傷害 / 平均時長 / 平均施放 ==');
+    console.log('\n== 總勝率 / 平均傷害 / 平均時長 ==');
     report.summary.forEach((s) => {
-        console.log(`${s.name}：勝率 ${s.winRate.toFixed(1)}%（${s.wins}/${s.games}）｜均傷 ${s.avgDamage.toFixed(1)}｜均時 ${(s.avgFrames / 60).toFixed(1)}s｜均放 [${s.avgCasts.map((c) => c.toFixed(2)).join(', ')}]`);
+        console.log(`${s.name}：勝率 ${s.winRate.toFixed(1)}%（${s.wins}/${s.games}）｜均傷 ${s.avgDamage.toFixed(1)}｜均時 ${(s.avgFrames / 60).toFixed(1)}s`);
     });
 
     if (report.warnings.length) {

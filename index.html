@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>戰鬥陀螺大對戰</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="preload" as="image" href="assets/bey-attack.png">
-    <link rel="preload" as="image" href="assets/bey-defense.png">
-    <link rel="preload" as="image" href="assets/bey-stamina.png">
 </head>
 <body>
     <div id="game-container">
@@ -16,6 +13,14 @@
         <!-- 開始選單 -->
         <div id="menu-screen" class="overlay">
             <h1>⚔️ 戰鬥陀螺大對戰 ⚔️</h1>
+            <div class="collection">
+                <strong id="progress"></strong>
+                <div>
+                    <label>🔵 玩家 1 <select id="top1"></select></label>
+                    <label>🔴 玩家 2 <select id="top2"></select></label>
+                </div>
+                <small>每完成兩場比賽解鎖一顆，輸贏都算。AI 使用與玩家 1 同款的陀螺。</small>
+            </div>
             <div class="menu-buttons">
                 <button id="btn-pvp" class="menu-btn">👥 雙人對戰</button>
                 <button id="btn-pve" class="menu-btn">🤖 對戰 AI</button>
@@ -23,50 +28,31 @@
             </div>
         </div>
         
-        <!-- 陀螺選擇 -->
-        <div id="select-screen" class="overlay hidden">
-            <h2 id="select-title">選擇陀螺</h2>
-            <p id="select-hint">先選陀螺再戰鬥！</p>
-            <div id="bey-cards" class="bey-cards"></div>
-            <div class="select-actions">
-                <button id="btn-select-back" class="menu-btn secondary">返回選單</button>
-                <button id="btn-select-confirm" class="menu-btn" disabled>確認出戰！</button>
-            </div>
-        </div>
-
         <!-- 操作說明 -->
         <div id="help-screen" class="overlay hidden">
             <h2>📖 操作說明</h2>
             <div class="help-content">
                 <div class="player-help">
                     <h3>🔵 玩家 1</h3>
-                    <p>🤖 走位自動追擊，不用操作</p>
+                    <p><strong>W A S D</strong> - 移動</p>
+                    <p><strong>F</strong> - 發動能力</p>
                     <p><strong>空白鍵</strong> - 發射陀螺</p>
-                    <p><strong>F / G / H</strong> - 衝撞 / 大招一 / 大招二</p>
                 </div>
                 <div class="player-help">
                     <h3>🔴 玩家 2</h3>
-                    <p>🤖 走位自動追擊，不用操作</p>
+                    <p><strong>↑ ← ↓ →</strong> - 移動</p>
+                    <p><strong>G</strong> - 發動能力</p>
                     <p><strong>Enter</strong> - 發射陀螺</p>
-                    <p><strong>，/ ．/ ／</strong> - 衝撞 / 大招一 / 大招二</p>
                 </div>
                 <div class="game-rules">
                     <h3>🎮 遊戲規則</h3>
-                    <p>• 先選陀螺再戰鬥！雙人輪流選，單人由你選、AI 隨機</p>
-                    <p>• 🔥烈焰攻擊型：打人最痛最快，血量已加強，但轉速掉較快</p>
-                    <p>• 🛡️磐石防禦型：體積大、被撞不痛不易亂，但跑得慢</p>
-                    <p>• 🌀旋風持久型：轉速最持久、操控最靈活，適合拖到對手沒電</p>
-                    <p>• 🤖 人類陀螺走位自動追擊，玩家只管放技能（F/G/H、，/．/／）</p>
+                    <p>• 從星環開始，每完成兩場三戰兩勝的比賽就解鎖更強的陀螺，共 15 顆。藍圈為玩家 1，紅圈為對手。</p>
+                    <p>• 玩家 1 按 F、玩家 2 按 G，各自發動能力。顯示「靠近」時請縮短距離。</p>
+                    <p>• 發射後按方向控制陀螺，放開後會依慣性滑行</p>
                     <p>• 計量表來回跑動，在高能量區放開！能量越高越快越持久</p>
                     <p>• 速度快者為攻擊方，被撞方會被強力擊退 + 操控混亂</p>
                     <p>• 碰撞有隨機偏轉與傷害浮動，旋轉值歸零即出局</p>
                     <p>• 三戰兩勝制！同組陀螺整場沿用</p>
-                    <h3>✨ 特殊技能</h3>
-                    <p>• 每種陀螺各 3 招：共通技「💥衝撞」（CD 4s）＋兩招大招（烈焰大招 CD 10s，其餘 CD 8s）</p>
-                    <p>• 🔥烈焰：🌪️狂暴亂衝（鎖敵直線衝刺、碰撞反射，5 秒無敵，CD 10s）＋🔥烈焰群衝（分身成三個一齊橫衝直撞 6 秒，CD 10s）</p>
-                    <p>• 🛡️磐石：🧲磐石核心（瞬移回畫面中心錨定並吸附對手，5 秒無敵，CD 8s）＋⛰️磐石巨像（三倍大、無敵吸敵 6 秒，後 3 秒只剩體型，CD 8s）</p>
-                    <p>• 🌀旋風：☠️毒霧瀰漫（5 秒毒霧擴及全場，命中傷害並中毒 4 秒，CD 8s）＋👥旋風分身（分身成三個放毒 6 秒，本體無敵，分身多留 3 秒，CD 8s）</p>
-                    <p>• HUD 圖示顯示冷卻秒數，就緒會發光；選角卡可查看招式說明</p>
                 </div>
             </div>
             <button id="btn-back" class="menu-btn">返回選單</button>
@@ -92,6 +78,7 @@
         <div id="game-end-screen" class="overlay hidden">
             <h2 id="game-result">🏆 玩家 1 獲勝！🏆</h2>
             <p id="final-score">最終比分：2 - 0</p>
+            <p id="reward"></p>
             <button id="btn-restart" class="menu-btn">重新開始</button>
             <button id="btn-menu" class="menu-btn">返回選單</button>
         </div>
@@ -99,12 +86,11 @@
         <!-- HUD -->
         <div id="hud" class="hidden">
             <div class="player-hud" id="p1-hud">
-                <div class="player-name">🔵 玩家 1</div>
+                <div class="player-name">🔵 玩家 1 · F 發動能力</div>
                 <div class="bey-name" id="p1-bey"></div>
                 <div class="spin-bar">
                     <div class="spin-fill" id="p1-spin"></div>
                 </div>
-                <div class="skill-row" id="p1-skills"></div>
                 <div class="score" id="p1-score">0</div>
             </div>
             <div class="round-info">
@@ -116,12 +102,12 @@
                 <div class="spin-bar">
                     <div class="spin-fill" id="p2-spin"></div>
                 </div>
-                <div class="skill-row" id="p2-skills"></div>
                 <div class="score" id="p2-score">0</div>
             </div>
         </div>
     </div>
     
+    <script src="sim-core.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # ⚔️ 戰鬥陀螺大對戰 · game-beyblade
 
-Challenge a friend or take on the AI in this fast, party-ready Beyblade battler. Pick your top, time your launch, and outspin your rival in a best-of-3 showdown.
+Challenge a friend or take on the AI in this fast, party-ready Beyblade battler. Time your launch, and outspin your rival in a best-of-3 showdown.
 
 No install. No build. Just open and play.
 
@@ -25,7 +25,7 @@ No install. No build. Just open and play.
 
 ## 🕹️ How to play
 
-You don't steer — your bey auto-chases. You time the launch and the skills.
+Time your launch, then steer your top. Release the movement keys to coast.
 
 **Launch:** a power bar sweeps back and forth. Release in the high-energy zone to launch faster and spin longer.
 
@@ -35,32 +35,19 @@ You don't steer — your bey auto-chases. You time the launch and the skills.
 
 | | Player 1 🔵 (you in solo) | Player 2 🔴 |
 |---|---|---|
+| Move | `W A S D` | `↑ ← ↓ →` |
+| Ability (in range) | `F` | `G` |
 | Launch | `Space` | `Enter` |
-| Charge dash | `F` | `，` |
-| Ult 1 | `G` | `．` |
-| Ult 2 | `H` | `／` |
 
-Watch the HUD — skill icons glow when ready.
-
-### Pick your bey
-
-- 🔥 **烈焰攻擊型 / Attack** — Fast and brutal. Hits hardest, but burns spin quickly. Best if you love aggression.
-- 🛡️ **磐石防禦型 / Defense** — Big, heavy, and hard to knock around. Slower, but forgiving. Best if you're new.
-- 🌀 **旋風持久型 / Stamina** — Spins the longest and moves the sharpest. Best if you like outlasting and poisoning rivals away.
-
-Every bey has 3 moves: a shared `💥衝撞 Charge` dash plus 2 signature ults:
-
-- **Attack:** `🌪️狂暴亂衝` locked-on rampage + `🔥烈焰群衝` triple-split charge
-- **Defense:** `🧲磐石核心` center-anchor pull + `⛰️磐石巨像` giant 3× form
-- **Stamina:** `☠️毒霧瀰漫` arena poison cloud + `👥旋風分身` poison clones
+Start with 星環 (Nova). Every two completed best-of-three matches unlock a stronger top, win or lose. The 15th unlocks after 28 matches. Both players share the browser collection. AI mirrors player one. In local versus, each player activates their own ability. Press the ability key when the HUD turns green. Higher tiers deal more damage over a wider range and recharge faster.
 
 Full details (in Traditional Chinese) are on the in-game **📖 操作說明** help screen.
 
 ## ✨ Why you'll like it
 
 - 👥 Couch versus on one keyboard, or solo vs a fair AI (same physics as you — no cheats)
-- ⚡ Snappy battles: knockback, wobble, sparks, damage numbers, comeback ults
-- 🎨 Hand-drawn-feel PNG tops with automatic fallback if images can't load
+- ⚡ Snappy battles: knockback, wobble, sparks
+- 🎨 Rotating tops drawn directly on the canvas
 - 📱 Responsive 900×700 arena that scales to your window
 
 ## 🛠️ For builders & tinkerers
@@ -68,10 +55,9 @@ Full details (in Traditional Chinese) are on the in-game **📖 操作說明** h
 Want to tweak balance, add a bey, or learn from the physics? You're welcome here.
 
 ```
-index.html      # menus, bey select, help, HUD
-game.js         # battle engine: physics, AI, skills, rendering
+index.html      # menus, help, HUD
+game.js         # battle engine: physics, AI, rendering
 style.css       # arena + UI styling
-assets/         # bey artwork
 sim-core.js     # headless battle simulator (shared with the game)
 balance.html    # visual balance lab — win-rate matrix + suggestions
 balance.js      # CLI version: node balance.js --games 300 --seed 42

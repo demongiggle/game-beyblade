@@ -8,39 +8,10 @@ const ctx = canvas.getContext('2d');
 canvas.width = 900;
 canvas.height = 700;
 
-// ==================== 陀螺貼圖預載（assets 去背 PNG，失敗自動 fallback 程序繪製） ====================
-const BEY_TEXTURE_FILES = {
-    attack: 'assets/bey-attack.png',
-    defense: 'assets/bey-defense.png',
-    stamina: 'assets/bey-stamina.png'
-};
-const BEY_TEXTURES = {
-    attack: { img: null, ok: false },
-    defense: { img: null, ok: false },
-    stamina: { img: null, ok: false }
-};
-function loadBeyTextures() {
-    try {
-        Object.keys(BEY_TEXTURE_FILES).forEach(id => {
-            const im = new Image();
-            im.onload = () => { BEY_TEXTURES[id].ok = true; };
-            im.onerror = () => { BEY_TEXTURES[id].ok = false; };
-            im.src = BEY_TEXTURE_FILES[id];
-            BEY_TEXTURES[id].img = im;
-        });
-    } catch (e) { /* 無圖環境直接 fallback */ }
-}
-function beyTextureReady(typeId) {
-    const t = BEY_TEXTURES[typeId];
-    return !!(t && t.ok && t.img && t.img.complete && t.img.naturalWidth > 0);
-}
-loadBeyTextures();
-
 // ==================== 遊戲狀態 ====================
 const GameState = {
     MENU: 'menu',
     HELP: 'help',
-    SELECT: 'select',
     LAUNCH: 'launch',
     PLAYING: 'playing',
     ROUND_END: 'round_end',
@@ -54,142 +25,51 @@ let scores = { p1: 0, p2: 0 };
 const WINS_NEEDED = 2; // 三戰兩勝
 
 // ==================== 陀螺圖鑑 ====================
-// 五維顯示值 1-5 僅供選單呈現；下方係數為實戰用
-const BEYBLADE_TYPES = {
-    attack: {
-        id: 'attack',
-        name: '烈焰攻擊型',
-        desc: '撞擊之王：速度快、打人痛、血量已加強，但掉轉速快',
-        color: '#ff4530',
-        glowColor: '#ff8844',
-        radius: 32,
-        bladeCount: 4,
-        shape: 'spike',
-        display: { speed: 5, stamina: 2, attack: 5, defense: 2, control: 3 },
-        launchSpeedMult: 1.15,
-        spinMaxMult: 3.45,
-        spinDecayMult: 1.35,
-        friction: 0.982,
-        accel: 0.62,
-        maxSpeed: 9.2,
-        attackMult: 1.40,
-        defenseMult: 1.10,
-        knockbackResist: 0.0,
-        wobbleResist: 0.0,
-        wobbleAccMult: 0.25,
-        wallDamage: 3.0,
-        skills: ['charge', 'frenzy', 'legion']
-    },
-    defense: {
-        id: 'defense',
-        name: '磐石防禦型',
-        desc: '不動如山：體積大、被撞不痛不易亂，但跑得慢',
-        color: '#22bb66',
-        glowColor: '#66ffaa',
-        radius: 39,
-        bladeCount: 6,
-        shape: 'shield',
-        display: { speed: 2, stamina: 4, attack: 2, defense: 5, control: 4 },
-        launchSpeedMult: 0.9,
-        spinMaxMult: 13.2,
-        spinDecayMult: 0.9,
-        friction: 0.986,
-        accel: 0.42,
-        maxSpeed: 7.0,
-        attackMult: 2.4,
-        defenseMult: 0.65,
-        knockbackResist: 0.45,
-        wobbleResist: 0.55,
-        wobbleAccMult: 0.45,
-        wallDamage: 1.2,
-        skills: ['charge', 'core', 'titan']
-    },
-    stamina: {
-        id: 'stamina',
-        name: '旋風持久型',
-        desc: '越拖越強：轉速最持久、操控最靈活，攻擊較弱',
-        color: '#a866ff',
-        glowColor: '#cc99ff',
-        radius: 35,
-        bladeCount: 3,
-        shape: 'dual',
-        display: { speed: 3, stamina: 5, attack: 2, defense: 3, control: 5 },
-        launchSpeedMult: 1.0,
-        spinMaxMult: 11.7,
-        spinDecayMult: 0.55,
-        friction: 0.988,
-        accel: 0.5,
-        maxSpeed: 8.0,
-        attackMult: 3.0,
-        defenseMult: 0.8,
-        knockbackResist: 0.15,
-        wobbleResist: 0.25,
-        wobbleAccMult: 0.5,
-        wallDamage: 2.0,
-        skills: ['charge', 'poison', 'mirror']
+const { BEYBLADE_TYPES, BEYBLADE_ORDER, castAbility, tickAbility } = window.SimCore;
+const progressKey = 'beyblade.matches.v1';
+const pickers = ['top1', 'top2'].map(id => document.getElementById(id));
+let matches = 0;
+let canSave = true;
+try {
+    const saved = Number(localStorage.getItem(progressKey));
+    if (Number.isSafeInteger(saved) && saved > 0) matches = saved;
+} catch { canSave = false; }
+
+function refreshCollection(equipNew = true) {
+    const level = Math.min(Math.floor(matches / 2), BEYBLADE_ORDER.length - 1);
+    for (const picker of pickers) {
+        const previous = picker.value;
+        picker.replaceChildren();
+        BEYBLADE_ORDER.forEach((id, index) => {
+            const option = document.createElement('option');
+            option.value = id;
+            option.disabled = index > level;
+            option.textContent = (index + 1) + ' · ' + BEYBLADE_TYPES[id].name + ' · ' + BEYBLADE_TYPES[id].ability.name + ' ' + BEYBLADE_TYPES[id].ability.description +
+                (option.disabled ? ' 🔒 ' + index * 2 + ' 場' : '');
+            picker.appendChild(option);
+        });
+        picker.value = equipNew ? BEYBLADE_ORDER[level] : previous;
     }
-};
-const BEYBLADE_ORDER = ['attack', 'defense', 'stamina'];
+    const next = BEYBLADE_ORDER[level + 1];
+    const status = next ? '再打 ' + (2 - matches % 2) + ' 場解鎖「' + BEYBLADE_TYPES[next].name + '」' : '全部陀螺已解鎖！';
+    document.getElementById('progress').textContent = '收藏 ' + (level + 1) + '/15 · ' + status + (canSave ? '' : '（僅限本次遊戲）');
+    return status;
+}
 
-// ==================== 特殊技能圖鑑 ====================
-// 每種陀螺 3 招：slot 0 是共通技「衝撞」，slot 1＋slot 2 是各自大招，機制全部不同
-// 1P 按 F（衝撞）/ G（大招一）/ H（大招二），2P 按 ，/ ．/ ／
-// 數值請與 sim-core.js 的 SKILL_DEFS 保持一致（同步點）。
-const SKILL_DEFS = {
-    charge: {
-        id: 'charge', bey: 'common', slot: 0, kind: 'small', icon: '💥',
-        name: '衝撞', cooldown: 4, duration: 0,
-        desc: '共通技：朝對手方向全力衝撞',
-        dashPower: 5.5
-    },
-    frenzy: {
-        id: 'frenzy', bey: 'attack', slot: 1, kind: 'ult', icon: '🌪️',
-        name: '狂暴亂衝', cooldown: 10, duration: 5,
-        desc: '烈焰大招一：開招鎖定敵人方向直線衝刺，途中不轉彎，只在撞牆/撞敵時依物理反射，期間自己不受傷害',
-        speed: 52.5
-    },
-    legion: {
-        id: 'legion', bey: 'attack', slot: 2, kind: 'ult', icon: '🔥',
-        name: '烈焰群衝', cooldown: 10, duration: 6,
-        desc: '烈焰大招二：分身成三個一齊橫衝直撞 6 秒，途中不轉彎，只靠撞牆/撞敵反射，期間不受傷害',
-        clones: 2, cloneSpin: 35
-    },
-    core: {
-        id: 'core', bey: 'defense', slot: 1, kind: 'ult', icon: '🧲',
-        name: '磐石核心', cooldown: 8, duration: 5,
-        desc: '磐石特殊技：瞬移回畫面中心錨定並吸附對手，5 秒無敵',
-        radius: 750, pull: 0.85
-    },
-    poison: {
-        id: 'poison', bey: 'stamina', slot: 1, kind: 'ult', icon: '☠️',
-        name: '毒霧瀰漫', cooldown: 8, duration: 5,
-        desc: '旋風大招一：5 秒毒霧擴及全場，命中傷害並中毒 4 秒',
-        radius: 1200, hitDamage: 7, poisonDuration: 4, dps: 2.8
-    },
-    titan: {
-        id: 'titan', bey: 'defense', slot: 2, kind: 'ult', icon: '⛰️',
-        name: '磐石巨像', cooldown: 8, duration: 6,
-        desc: '磐石大招二：體型變大三倍、無敵並吸引敵人 6 秒，結束後維持三倍體型 3 秒（不再無敵、不再吸引）',
-        scale: 3, radius: 750, pull: 0.85, linger: 3
-    },
-    mirror: {
-        id: 'mirror', bey: 'stamina', slot: 2, kind: 'ult', icon: '👥',
-        name: '旋風分身', cooldown: 8, duration: 6,
-        desc: '旋風大招二：分身成三個，每個分身都會放毒 6 秒；分身可被擊破、自身無敵 6 秒，分身在大招結束後再維持 3 秒',
-        clones: 2, cloneSpin: 35, poisonRadius: 220, hitDamage: 7, poisonDuration: 4, dps: 2.8, linger: 3
-    }
-};
-
-// 選擇狀態（整場沿用，下一回合不重選）
-let selectedP1 = null;
-let selectedP2 = null;
-let currentPicker = 1;
-let pendingSelection = null;
-
+function recordMatch() {
+    matches++;
+    try { localStorage.setItem(progressKey, String(matches)); } catch { canSave = false; }
+    const unlocked = matches % 2 === 0 && BEYBLADE_ORDER[matches / 2];
+    const status = refreshCollection(Boolean(unlocked));
+    document.getElementById('reward').textContent = unlocked
+        ? '✨ 解鎖「' + BEYBLADE_TYPES[unlocked].name + '」！下一場自動裝備'
+        : status;
+}
+refreshCollection();
 // ==================== 陀螺類別 ====================
 class Beyblade {
     constructor(x, y, typeId, playerId) {
-        const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.attack;
+        const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.nova;
         this.x = x;
         this.y = y;
         this.vx = 0;
@@ -200,8 +80,6 @@ class Beyblade {
         this.radius = t.radius;
         this.color = t.color;
         this.glowColor = t.glowColor;
-        this.bladeCount = t.bladeCount;
-        this.shape = t.shape;
         this.playerId = playerId;
         this.playerColor = playerId === 1 ? '#0088ff' : '#ff4444';
         
@@ -225,316 +103,6 @@ class Beyblade {
         // 被撞後的操控混亂計時（越大越難操控）
         this.wobble = 0;
 
-        // 特殊技能狀態（烈焰 2 招、磐石/旋風 3 招：共通衝撞＋各自大招；cooldown 單位：幀，60 幀 = 1 秒）
-        const skillIds = (t.skills && t.skills.length >= 2) ? t.skills.slice(0, 3) : ['charge', 'frenzy'];
-        this.skillIds = skillIds;
-        this.cooldowns = skillIds.map(() => 0);
-        this.buffs = { frenzy: 0, core: 0, aura: 0, poison: 0, poisonHitCd: 0, titan: 0, titanSize: 0, mirror: 0 };
-        this.baseRadius = t.radius;
-        this.clones = []; // 旋風分身：分身陀螺陣列（只有施放分身後才有）
-        this.frenzyTarget = null;
-        this.frenzyRetarget = 0;
-        this.shockwaves = []; // 視覺衝擊波：{ r, maxR, life }
-        this.skillCasts = skillIds.map(() => 0);
-    }
-
-    // ---------- 特殊技能狀態機（共通衝撞＋各自特殊技） ----------
-    skillDef(slot) {
-        return SKILL_DEFS[this.skillIds[slot]];
-    }
-
-    skillReady(slot) {
-        return this.launched && this.active && this.spin > 0 && this.cooldowns[slot] <= 0;
-    }
-
-    // 是否無敵（亂衝、核心、巨像、鏡像本體期間：不受任何傷害，轉速也不自然耗損）
-    isInvulnerable() {
-        return (this.buffs.frenzy > 0) || (this.buffs.core > 0) || (this.buffs.titan > 0) || (this.buffs.mirror > 0);
-    }
-
-    getEffectiveMaxSpeed() {
-        if (this.buffs.frenzy > 0) return SKILL_DEFS.frenzy.speed;
-        return this.stats.maxSpeed;
-    }
-
-    arenaSize() {
-        if (typeof canvas !== 'undefined' && canvas && canvas.width) {
-            return { w: canvas.width, h: canvas.height };
-        }
-        return { w: 900, h: 700 };
-    }
-
-    pickFrenzyTarget() {
-        const a = this.arenaSize();
-        const m = 80;
-        this.frenzyTarget = {
-            x: m + Math.random() * (a.w - m * 2),
-            y: m + Math.random() * (a.h - m * 2)
-        };
-    }
-
-    // 施放技能（opponent 可省略；回傳是否成功）
-    tryCastSkill(slot, opponent) {
-        if (slot < 0 || slot >= this.skillIds.length) return false;
-        if (!this.launched || !this.active || this.spin <= 0) return false;
-        if (typeof currentState !== 'undefined' && typeof GameState !== 'undefined') {
-            if (currentState !== GameState.PLAYING) return false;
-        }
-        if (this.cooldowns[slot] > 0) return false;
-        const def = this.skillDef(slot);
-        if (!def) return false;
-        const opp = opponent || null;
-
-        switch (def.id) {
-            case 'charge': {
-                // 共通技：朝對手全力衝撞（靠速度自然打出攻擊方優勢）
-                let dx = this.vx, dy = this.vy;
-                if (opp) { dx = opp.x - this.x; dy = opp.y - this.y; }
-                if (Math.sqrt(dx * dx + dy * dy) < 0.5) { dx = 1; dy = 0; }
-                const d = Math.sqrt(dx * dx + dy * dy) || 1;
-                this.vx += (dx / d) * def.dashPower;
-                this.vy += (dy / d) * def.dashPower;
-                break;
-            }
-            case 'frenzy': {
-                // 烈焰特殊技：開招瞬間鎖定敵人方向直線衝刺，途中不轉彎；
-                // 之後只靠撞牆/撞敵改變方向（物理反射），期間不受傷害（操控暫時交給技能）
-                this.buffs.frenzy = def.duration * 60;
-                this.frenzyTarget = null;
-                this.frenzyRetarget = 0;
-                {
-                    const sp0 = def.speed || 10.5;
-                    let dx0 = 1, dy0 = 0;
-                    if (opp) { dx0 = opp.x - this.x; dy0 = opp.y - this.y; }
-                    else { dx0 = this.vx; dy0 = this.vy; }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) {
-                        dx0 = this.vx; dy0 = this.vy;
-                    }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = 1; dy0 = 0; }
-                    const d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1;
-                    this.vx = (dx0 / d0) * sp0;
-                    this.vy = (dy0 / d0) * sp0;
-                }
-                break;
-            }
-            case 'legion': {
-                // 烈焰大招二：分身成三個（本體＋2 分身）一齊橫衝直撞 6 秒；
-                // 本體與分身都鎖定方向直線衝刺（沿用狂暴亂衝機制：不轉彎、物理反射、無敵）
-                const rushDur = (def.duration || 6) * 60;
-                const sp = SKILL_DEFS.frenzy.speed;
-                this.buffs.frenzy = rushDur;
-                {
-                    let dx0 = 1, dy0 = 0;
-                    if (opp) { dx0 = opp.x - this.x; dy0 = opp.y - this.y; }
-                    else { dx0 = this.vx; dy0 = this.vy; }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) {
-                        dx0 = this.vx; dy0 = this.vy;
-                    }
-                    if (Math.sqrt(dx0 * dx0 + dy0 * dy0) < 0.5) { dx0 = 1; dy0 = 0; }
-                    const d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0) || 1;
-                    this.vx = (dx0 / d0) * sp;
-                    this.vy = (dy0 / d0) * sp;
-                }
-                this.clones = [];
-                {
-                    const a = this.arenaSize();
-                    const n = def.clones || 2;
-                    for (let k = 0; k < n; k++) {
-                        const ang = (k / n) * Math.PI * 2 + Math.random() * 0.5;
-                        const sx = Math.max(this.baseRadius, Math.min(a.w - this.baseRadius, this.x + Math.cos(ang) * 80));
-                        const sy = Math.max(this.baseRadius, Math.min(a.h - this.baseRadius, this.y + Math.sin(ang) * 80));
-                        const c = new Beyblade(sx, sy, 'attack', this.playerId);
-                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
-                        c.isClone = true;
-                        c.typeName = '烈焰分身';
-                        c.spin = c.maxSpin = (def.cloneSpin || 35);
-                        c.cloneLife = rushDur;
-                        c.clonePoisonTime = 0;
-                        c.launched = true; c.active = true;
-                        // 分身鎖定敵人方向直線衝刺（與狂暴亂衝同速）
-                        let cdx = 1, cdy = 0;
-                        if (opp) { cdx = opp.x - sx; cdy = opp.y - sy; }
-                        if (Math.sqrt(cdx * cdx + cdy * cdy) < 0.5) { cdx = Math.cos(ang); cdy = Math.sin(ang); }
-                        const cd = Math.sqrt(cdx * cdx + cdy * cdy) || 1;
-                        c.vx = (cdx / cd) * sp;
-                        c.vy = (cdy / cd) * sp;
-                        c.buffs.frenzy = rushDur;
-                        this.clones.push(c);
-                    }
-                }
-                if (typeof addFloatText === 'function') {
-                    try { addFloatText(this.x, this.y - this.radius - 24, '🔥 群衝！', '#ff8844'); } catch (e) {}
-                }
-                break;
-            }
-            case 'core': {
-                // 磐石特殊技：回到畫面中心並錨定，5 秒吸附對手＋無敵
-                const a = this.arenaSize();
-                this.x = a.w / 2;
-                this.y = a.h / 2;
-                this.vx = 0;
-                this.vy = 0;
-                this.buffs.core = def.duration * 60;
-                this.shockwaves.push({ r: 10, maxR: def.radius, life: 40 });
-                break;
-            }
-            case 'poison': {
-                // 旋風特殊技：5 秒向四周散發毒氣
-                this.buffs.aura = def.duration * 60;
-                break;
-            }
-            case 'titan': {
-                // 磐石大招二：體型變大三倍、無敵並吸引敵人 6 秒；
-                // 結束後維持三倍體型 3 秒（不再無敵、不再吸引）
-                this.buffs.titan = (def.duration || 6) * 60;
-                this.buffs.titanSize = ((def.duration || 6) + (def.linger || 3)) * 60;
-                this.radius = this.baseRadius * (def.scale || 3);
-                this.shockwaves.push({ r: 10, maxR: def.radius || 750, life: 40 });
-                break;
-            }
-            case 'mirror': {
-                // 旋風大招二：分身成三個（本體＋2 分身），分身放毒 6 秒；
-                // 分身可被擊破、本體無敵 6 秒；大招結束後分身再維持 3 秒
-                this.buffs.mirror = (def.duration || 6) * 60;
-                this.clones = [];
-                {
-                    const a = this.arenaSize();
-                    const n = def.clones || 2;
-                    for (let k = 0; k < n; k++) {
-                        const ang = (k / n) * Math.PI * 2 + Math.random() * 0.5;
-                        const sx = Math.max(this.baseRadius, Math.min(a.w - this.baseRadius, this.x + Math.cos(ang) * 80));
-                        const sy = Math.max(this.baseRadius, Math.min(a.h - this.baseRadius, this.y + Math.sin(ang) * 80));
-                        const c = new Beyblade(sx, sy, 'stamina', this.playerId);
-                        c.skillIds = []; c.cooldowns = []; c.skillCasts = [];
-                        c.isClone = true;
-                        c.typeName = '旋風分身';
-                        c.spin = c.maxSpin = (def.cloneSpin || 35);
-                        c.cloneLife = ((def.duration || 6) + (def.linger || 3)) * 60;
-                        c.clonePoisonTime = (def.duration || 6) * 60;
-                        c.launched = true; c.active = true;
-                        c.vx = this.vx * 0.5 + Math.cos(ang) * 3;
-                        c.vy = this.vy * 0.5 + Math.sin(ang) * 3;
-                        this.clones.push(c);
-                    }
-                }
-                if (typeof addFloatText === 'function') {
-                    try { addFloatText(this.x, this.y - this.radius - 24, '👥 分身！', '#66ddff'); } catch (e) {}
-                }
-                break;
-            }
-            default:
-                return false;
-        }
-
-        this.cooldowns[slot] = def.cooldown * 60;
-        this.skillCasts[slot]++;
-        if (typeof createParticles === 'function') {
-            try { createParticles(this.x, this.y, this.glowColor || '#ffffff', 14); } catch (e) {}
-        }
-        if (typeof addFloatText === 'function') {
-            try { addFloatText(this.x, this.y - this.radius - 24, `${def.icon} ${def.name}！`, '#ffcc00'); } catch (e) {}
-        }
-        return true;
-    }
-
-    // 每幀更新技能 CD、buff、毒氣與中毒（需傳入對手才能結算吸附／毒氣）
-    updateSkills(dt, opponent) {
-        for (let i = 0; i < this.cooldowns.length; i++) {
-            if (this.cooldowns[i] > 0) this.cooldowns[i] -= dt;
-        }
-        const b = this.buffs;
-        for (const k of ['frenzy', 'core', 'aura', 'poison', 'titan', 'titanSize', 'mirror']) {
-            if (b[k] > 0) b[k] -= dt;
-        }
-        if (b.poisonHitCd > 0) b.poisonHitCd -= dt;
-
-        // 狂暴亂衝：直線衝刺，途中不轉彎不追蹤；方向只由撞牆/撞敵改變，摩擦掉速每幀補回大招速度
-        if (b.frenzy > 0 && this.active) {
-            const sp = SKILL_DEFS.frenzy.speed;
-            const cur = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-            if (cur > 0.01) {
-                this.vx = (this.vx / cur) * sp;
-                this.vy = (this.vy / cur) * sp;
-            }
-            if (typeof createParticles === 'function' && Math.random() < 0.5) {
-                try { createParticles(this.x, this.y, '#ff8830', 1); } catch (e) {}
-            }
-        }
-
-        // 磐石巨像：前 6 秒無敵＋吸附對手；體型維持 titanSize 全程（9 秒），後 3 秒只剩體型
-        if (b.titan > 0 && this.active) {
-            if (opponent && opponent.active && opponent.spin > 0) {
-                const def = SKILL_DEFS.titan;
-                const dx = opponent.x - this.x, dy = opponent.y - this.y;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                if (dist <= def.radius) {
-                    opponent.vx -= (dx / dist) * def.pull * dt;
-                    opponent.vy -= (dy / dist) * def.pull * dt;
-                }
-            }
-        }
-        if (b.titanSize > 0) {
-            this.radius = this.baseRadius * (SKILL_DEFS.titan.scale || 3);
-        } else if (this.radius !== this.baseRadius) {
-            this.radius = this.baseRadius;
-        }
-        // 磐石核心：錨定畫面中心（無敵）並吸附對手
-        if (b.core > 0 && this.active) {
-            const a = this.arenaSize();
-            const cx = a.w / 2, cy = a.h / 2;
-            // 自身強力錨定在中心：被撞開也能每幀拉回，期間無敵（isInvulnerable 涵蓋 core）
-            this.vx *= (1 - 0.15 * dt);
-            this.vy *= (1 - 0.15 * dt);
-            this.vx += (cx - this.x) * 0.08 * dt;
-            this.vy += (cy - this.y) * 0.08 * dt;
-            this.x += (cx - this.x) * Math.min(1, 0.25 * dt);
-            this.y += (cy - this.y) * Math.min(1, 0.25 * dt);
-            if (opponent && opponent.active && opponent.spin > 0) {
-                const def = SKILL_DEFS.core;
-                const dx = opponent.x - this.x, dy = opponent.y - this.y;
-                const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                if (dist <= def.radius) {
-                    opponent.vx -= (dx / dist) * def.pull * dt;
-                    opponent.vy -= (dy / dist) * def.pull * dt;
-                }
-            }
-        }
-
-        // 毒氣：範圍內命中造成傷害並上毒（4 秒）；無敵者不受影響
-        if (b.aura > 0 && this.active && opponent && opponent.buffs && opponent.active && opponent.spin > 0) {
-            const def = SKILL_DEFS.poison;
-            const dx = opponent.x - this.x, dy = opponent.y - this.y;
-            const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-            const oppInv = (typeof opponent.isInvulnerable === 'function') && opponent.isInvulnerable();
-            if (dist <= def.radius + opponent.radius && !oppInv && opponent.buffs.poisonHitCd <= 0) {
-                opponent.spin -= def.hitDamage;
-                opponent.buffs.poison = def.poisonDuration * 60;
-                opponent.buffs.poisonHitCd = 60;
-                if (typeof addFloatText === 'function') {
-                    try { addFloatText(opponent.x, opponent.y - opponent.radius - 16, '☠️ 中毒！', '#88ff88'); } catch (e) {}
-                }
-            }
-            if (typeof createParticles === 'function' && Math.random() < 0.6) {
-                try {
-                    const ang = Math.random() * Math.PI * 2;
-                    const rr = Math.random() * def.radius;
-                    createParticles(this.x + Math.cos(ang) * rr, this.y + Math.sin(ang) * rr, '#66dd66', 1);
-                } catch (e) {}
-            }
-        }
-
-        // 中毒：每秒扣血（無敵可免）
-        if (b.poison > 0 && this.active && this.spin > 0 && !this.isInvulnerable()) {
-            this.spin -= (SKILL_DEFS.poison.dps / 60) * dt;
-        }
-
-        // 衝擊波動畫
-        for (const s of this.shockwaves) {
-            s.r += (s.maxR - s.r) * 0.12 * dt;
-            s.life -= dt;
-        }
-        this.shockwaves = this.shockwaves.filter(s => s.life > 0);
-        if (this.spin < 0) this.spin = 0;
     }
 
     // 發射陀螺（力道同時決定初速與旋轉值，才有實質意義；再乘上陀螺特性）
@@ -543,15 +111,16 @@ class Beyblade {
         const speed = (3 + p * 0.12) * this.stats.launchSpeedMult;
         this.vx = Math.cos(angle) * speed;
         this.vy = Math.sin(angle) * speed;
-        // 弱發射轉不久、強發射轉得久；持久型上限更高、攻擊型上限更低
+        // 弱發射轉不久、強發射轉得久
         this.maxSpin = (55 + p * 0.45) * this.stats.spinMaxMult;
         this.spin = this.maxSpin;
         this.launched = true;
         this.active = true;
     }
     
-    // 更新陀螺狀態（opponent 可選：有傳才結算力場影響對手）
+    // 更新陀螺狀態
     update(dt, opponent) {
+        tickAbility(this, dt);
         if (!this.active) return;
         
         // 更新位置
@@ -567,8 +136,8 @@ class Beyblade {
         const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
         this.rotation += this.rotationSpeed * (1 + speed * 0.1) * dt;
         
-        // 旋轉值隨時間減少（持久型掉最慢、攻擊型掉最快；無敵狀態不耗損）
-        if (this.launched && !(typeof this.isInvulnerable === 'function' && this.isInvulnerable())) {
+        // 旋轉值隨時間減少
+        if (this.launched) {
             this.spin -= 0.04 * dt * (1 + speed * 0.05) * this.stats.spinDecayMult;
         }
         
@@ -576,15 +145,12 @@ class Beyblade {
         if (this.collisionCooldown > 0) {
             this.collisionCooldown -= dt;
         }
-        // 被撞混亂衰減（狂暴亂衝期間不加隨機漂移，保持直線；只由碰撞改變方向）
+        // 被撞混亂衰減
         if (this.wobble > 0) {
             this.wobble -= dt;
-            const isFrenzy = !!(this.buffs && this.buffs.frenzy > 0);
-            if (!isFrenzy) {
-                // 混亂中陀螺會亂晃：加一點隨機漂移
-                this.vx += (Math.random() - 0.5) * 0.3 * dt;
-                this.vy += (Math.random() - 0.5) * 0.3 * dt;
-            }
+            // 混亂中陀螺會亂晃：加一點隨機漂移
+            this.vx += (Math.random() - 0.5) * 0.3 * dt;
+            this.vy += (Math.random() - 0.5) * 0.3 * dt;
         }
         
         // 記錄軌跡
@@ -599,8 +165,6 @@ class Beyblade {
         this.trail.forEach(t => t.alpha -= 0.05 * dt);
         this.trail = this.trail.filter(t => t.alpha > 0);
         
-        // 技能 CD / buff / 力場結算
-        if (typeof this.updateSkills === 'function') this.updateSkills(dt, opponent);
 
         // 檢查是否出局 (只有 spin 歸零才出局；速度歸零不停賽)
         if (this.spin <= 0) {
@@ -612,37 +176,33 @@ class Beyblade {
         this.handleWallCollision();
     }
     
-    // 牆壁碰撞處理（防禦型最硬、攻擊型最脆；狂暴亂衝期間完全彈性反射，入射角＝反射角）
+    // 牆壁碰撞處理
     handleWallCollision() {
-        const isFrenzy = !!(this.buffs && this.buffs.frenzy > 0);
-        // 狂暴亂衝中：完全彈性（damping 1.0），方向只在這裡改變；平時 0.7 會吸能
-        const damping = isFrenzy ? 1.0 : 0.7;
+        const damping = 0.7;
         const wallDmg = this.stats.wallDamage;
-        // 無敵狀態撞牆也不扣血
-        const wallMult = (typeof this.isInvulnerable === 'function' && this.isInvulnerable()) ? 0 : 1;
 
         if (this.x - this.radius < 0) {
             this.x = this.radius;
             this.vx = -this.vx * damping;
-            this.spin -= wallDmg * wallMult;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.x + this.radius > canvas.width) {
             this.x = canvas.width - this.radius;
             this.vx = -this.vx * damping;
-            this.spin -= wallDmg * wallMult;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.y - this.radius < 0) {
             this.y = this.radius;
             this.vy = -this.vy * damping;
-            this.spin -= wallDmg * wallMult;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
         if (this.y + this.radius > canvas.height) {
             this.y = canvas.height - this.radius;
             this.vy = -this.vy * damping;
-            this.spin -= wallDmg * wallMult;
+            this.spin -= wallDmg;
             createParticles(this.x, this.y, this.color, 5);
         }
     }
@@ -669,107 +229,10 @@ class Beyblade {
         ctx.shadowColor = this.glowColor;
         ctx.shadowBlur = 20;
 
-        // ===== 精緻陀螺本體：金屬外環（固定）＋貼圖/刻紋核心（旋轉）＋高光軸心 =====
-        this.drawBeyRim();
-        this.drawBeyCore();
+        this.drawNova();
         this.drawBeyGloss();
 
         ctx.restore();
-
-        // 毒氣範圍（散發中）
-        if (this.buffs && this.buffs.aura > 0) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, SKILL_DEFS.poison.radius, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(80, 200, 80, 0.10)';
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(120, 255, 120, 0.55)';
-            ctx.lineWidth = 2;
-            ctx.setLineDash([8, 8]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.restore();
-        }
-
-        // 衝擊波（核心傳送）
-        if (this.shockwaves && this.shockwaves.length) {
-            ctx.save();
-            this.shockwaves.forEach(s => {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, s.r, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 220, 120, 0.8)';
-                ctx.lineWidth = 4;
-                ctx.stroke();
-            });
-            ctx.restore();
-        }
-
-        // Buff 狀態環
-        if (this.active && this.buffs) {
-            ctx.save();
-            if (this.buffs.frenzy > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 8, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 110, 40, 0.95)';
-                ctx.lineWidth = 4;
-                ctx.stroke();
-            }
-            if (this.buffs.core > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 10, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 210, 90, 0.95)';
-                ctx.lineWidth = 5;
-                ctx.stroke();
-            }
-            if (this.buffs.titan > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 12, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 140, 40, 0.95)';
-                ctx.lineWidth = 6;
-                ctx.stroke();
-            } else if (this.buffs.titanSize > 0) {
-                // 巨像結束後 3 秒：只剩體型，無敵已消失（虛線提示）
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 12, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(255, 140, 40, 0.45)';
-                ctx.lineWidth = 3;
-                ctx.setLineDash([8, 8]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-            if (this.buffs.mirror > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 9, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(100, 220, 255, 0.9)';
-                ctx.lineWidth = 4;
-                ctx.stroke();
-            }
-            if (this.buffs.aura > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 7, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(120, 255, 120, 0.85)';
-                ctx.lineWidth = 3;
-                ctx.setLineDash([5, 5]);
-                ctx.stroke();
-                ctx.setLineDash([]);
-            }
-            if (this.buffs.poison > 0) {
-                ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 6, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(180, 80, 220, 0.9)';
-                ctx.lineWidth = 3;
-                ctx.stroke();
-            }
-            ctx.restore();
-            // 中毒標記
-            if (this.buffs.poison > 0) {
-                ctx.save();
-                ctx.font = '16px serif';
-                ctx.textAlign = 'center';
-                ctx.fillText('☠️', this.x, this.y - this.radius - 26);
-                ctx.restore();
-            }
-        }
 
         // 玩家色外環（同種陀螺也能分辨 P1 / P2）
         ctx.save();
@@ -787,215 +250,46 @@ class Beyblade {
         ctx.fillText(`P${this.playerId} ${this.typeName}`, this.x, this.y - this.radius - 12);
     }
 
-    // ===== 金屬外環（不旋轉）：每種專屬外框＋金屬漸層＋高光弧 =====
-    drawBeyRim() {
-        const r = this.radius;
-        ctx.save();
-        // 底盤暗影
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, r + 2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fill();
-        if (this.shape === 'spike') {
-            // 烈焰：12 齒鋸齒外框
-            const teeth = 12;
-            ctx.beginPath();
-            for (let i = 0; i <= teeth * 2; i++) {
-                const a = (i / (teeth * 2)) * Math.PI * 2;
-                const rr = (i % 2 === 0) ? r : r * 0.86;
-                const px = this.x + Math.cos(a) * rr, py = this.y + Math.sin(a) * rr;
-                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
-            g.addColorStop(0, '#ffe2b0');
-            g.addColorStop(0.35, this.color);
-            g.addColorStop(0.7, this.darkenColor(this.color, 70));
-            g.addColorStop(1, '#5a1204');
-            ctx.fillStyle = g;
-            ctx.fill();
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = 'rgba(255,220,160,0.9)';
-            ctx.stroke();
-        } else if (this.shape === 'shield') {
-            // 磐石：厚雙環＋鉚釘
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
-            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
-            g.addColorStop(0, '#d8ffe4');
-            g.addColorStop(0.3, this.color);
-            g.addColorStop(0.75, this.darkenColor(this.color, 70));
-            g.addColorStop(1, '#062e1a');
-            ctx.fillStyle = g;
-            ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(220,255,230,0.9)';
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, r * 0.82, 0, Math.PI * 2);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-            ctx.stroke();
-            // 外環鉚釘（固定不轉，質感用）
-            for (let k = 0; k < 8; k++) {
-                const a = (k / 8) * Math.PI * 2 + 0.39;
-                const px = this.x + Math.cos(a) * (r * 0.91), py = this.y + Math.sin(a) * (r * 0.91);
-                ctx.beginPath();
-                ctx.arc(px, py, Math.max(2.5, r * 0.07), 0, Math.PI * 2);
-                ctx.fillStyle = '#e8edf2';
-                ctx.fill();
-                ctx.lineWidth = 1.5;
-                ctx.strokeStyle = 'rgba(30,40,50,0.8)';
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(px - 1, py - 1.5, Math.max(1, r * 0.025), 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(255,255,255,0.9)';
-                ctx.fill();
-            }
-        } else {
-            // 旋風：流線三葉外框＋刻度
-            ctx.beginPath();
-            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
-            const g = ctx.createLinearGradient(this.x - r, this.y - r, this.x + r, this.y + r);
-            g.addColorStop(0, '#efe4ff');
-            g.addColorStop(0.35, this.color);
-            g.addColorStop(0.72, this.darkenColor(this.color, 70));
-            g.addColorStop(1, '#1c0b45');
-            ctx.fillStyle = g;
-            ctx.fill();
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = 'rgba(240,220,255,0.9)';
-            ctx.stroke();
-            // 外圈刻度
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-            ctx.lineWidth = 2;
-            for (let k = 0; k < 24; k++) {
-                const a = (k / 24) * Math.PI * 2;
-                ctx.beginPath();
-                ctx.moveTo(this.x + Math.cos(a) * r * 0.94, this.y + Math.sin(a) * r * 0.94);
-                ctx.lineTo(this.x + Math.cos(a) * r * 0.99, this.y + Math.sin(a) * r * 0.99);
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
-        // 左上金屬高光弧（固定光源）
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, r * 0.96, Math.PI * 1.05, Math.PI * 1.55);
-        ctx.lineWidth = Math.max(2, r * 0.09);
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-        ctx.lineCap = 'round';
-        ctx.stroke();
-        ctx.restore();
-        // shadowBlur 只作用於本體，避免污染後續
-        ctx.save();
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.restore();
-    }
-
-    // ===== 旋轉核心：PNG 貼圖優先，缺圖 fallback 程序刻紋（跟著 rotation 轉） =====
-    drawBeyCore() {
-        const r = this.radius;
-        const inner = r * 0.84;
+    drawNova() {
         ctx.save();
         ctx.translate(this.x, this.y);
         ctx.rotate(this.rotation);
-        ctx.shadowColor = 'transparent';
+        ctx.scale(this.radius / 36, this.radius / 36);
+        const disc = (radius, color) => {
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+        };
+        disc(35, '#142440');
         ctx.shadowBlur = 0;
-        if (typeof beyTextureReady === 'function' && beyTextureReady(this.typeId)) {
-            const tex = BEY_TEXTURES[this.typeId].img;
-            ctx.save();
+        disc(32, '#ffcf58');
+        disc(29, '#073755');
+        const metal = ctx.createLinearGradient(0, -35, 0, -9);
+        metal.addColorStop(0, '#ecfffd');
+        metal.addColorStop(0.32, this.color);
+        metal.addColorStop(1, '#03648d');
+        for (let i = 0; i < this.stats.blades; i++) {
+            ctx.rotate(2 * Math.PI / this.stats.blades);
             ctx.beginPath();
-            ctx.arc(0, 0, inner, 0, Math.PI * 2);
-            ctx.clip();
-            try {
-                ctx.drawImage(tex, -inner, -inner, inner * 2, inner * 2);
-            } catch (e) { this.drawProceduralCore(inner); }
-            // 旋轉動態高光掃（跟著轉才有速度感）
-            const sweep = ctx.createLinearGradient(-inner, -inner, inner, inner);
-            sweep.addColorStop(0, 'rgba(255,255,255,0.0)');
-            sweep.addColorStop(0.5, 'rgba(255,255,255,0.22)');
-            sweep.addColorStop(1, 'rgba(255,255,255,0.0)');
-            ctx.fillStyle = sweep;
-            ctx.fillRect(-inner, -inner, inner * 2, inner * 2);
-            ctx.restore();
-            // 貼圖壓邊：內圈描邊讓貼圖與金屬環接合
-            ctx.beginPath();
-            ctx.arc(0, 0, inner, 0, Math.PI * 2);
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+            ctx.moveTo(-10, -10);
+            ctx.quadraticCurveTo(-20, -22, -6, -35);
+            ctx.lineTo(12, -33);
+            ctx.lineTo(3, -26);
+            ctx.lineTo(8, -13);
+            ctx.closePath();
+            ctx.fillStyle = metal;
+            ctx.fill();
+            ctx.strokeStyle = '#04203a';
+            ctx.lineWidth = 1.5;
             ctx.stroke();
-        } else {
-            this.drawProceduralCore(inner);
+            ctx.fillStyle = '#ffdf74';
+            ctx.fillRect(-7, -29, 4, 10);
         }
+        disc(16, '#0a1a38');
+        disc(14, '#ffcf58');
+        disc(11, '#008c99');
         ctx.restore();
-    }
-
-    // fallback 程序刻紋（無圖時）：比舊版更細的三種紋路＋放射漸層
-    drawProceduralCore(inner) {
-        const r = this.radius;
-        const g = ctx.createRadialGradient(-inner * 0.25, -inner * 0.25, 0, 0, 0, inner);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.35, this.color);
-        g.addColorStop(1, this.darkenColor(this.color, 60));
-        ctx.beginPath();
-        ctx.arc(0, 0, inner, 0, Math.PI * 2);
-        ctx.fillStyle = g;
-        ctx.fill();
-        if (this.shape === 'spike') {
-            for (let i = 0; i < 4; i++) {
-                ctx.save();
-                ctx.rotate((Math.PI * 2 / 4) * i);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.lineTo(inner * 0.92, -inner * 0.24);
-                ctx.lineTo(inner * 0.92, inner * 0.24);
-                ctx.closePath();
-                ctx.fillStyle = this.darkenColor(this.color, 25);
-                ctx.fill();
-                ctx.lineWidth = 1.5;
-                ctx.strokeStyle = 'rgba(255,240,210,0.8)';
-                ctx.stroke();
-                ctx.restore();
-            }
-            ctx.beginPath();
-            ctx.arc(0, 0, inner * 0.55, 0, Math.PI * 2);
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(255,230,170,0.7)';
-            ctx.stroke();
-        } else if (this.shape === 'shield') {
-            for (let i = 0; i < 6; i++) {
-                ctx.save();
-                ctx.rotate((Math.PI * 2 / 6) * i);
-                ctx.beginPath();
-                ctx.arc(inner * 0.48, 0, inner * 0.3, 0, Math.PI * 2);
-                ctx.fillStyle = this.darkenColor(this.color, 20);
-                ctx.fill();
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = 'rgba(230,255,240,0.85)';
-                ctx.stroke();
-                ctx.restore();
-            }
-        } else {
-            for (let i = 0; i < 3; i++) {
-                ctx.save();
-                ctx.rotate((Math.PI * 2 / 3) * i);
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.arc(0, 0, inner * 0.78, -0.32, 0.32);
-                ctx.closePath();
-                ctx.fillStyle = this.darkenColor(this.color, 22);
-                ctx.fill();
-                ctx.beginPath();
-                ctx.moveTo(0, 0);
-                ctx.arc(0, 0, inner * 0.5, -0.26, 0.26);
-                ctx.closePath();
-                ctx.fillStyle = 'rgba(255,255,255,0.5)';
-                ctx.fill();
-                ctx.restore();
-            }
-        }
     }
 
     // ===== 固定高光＋金屬軸心（不旋轉，最上層） =====
@@ -1239,35 +533,6 @@ function drawParticles() {
     ctx.globalAlpha = 1;
 }
 
-// ==================== 飄字系統（技能施放提示） ====================
-let floatTexts = [];
-
-function addFloatText(x, y, text, color) {
-    floatTexts.push({ x: x, y: y, text: text, color: color || '#ffcc00', life: 70 });
-    if (floatTexts.length > 12) floatTexts.shift();
-}
-
-function updateFloatTexts(dt) {
-    floatTexts.forEach(t => {
-        t.y -= 0.5 * dt;
-        t.life -= dt;
-    });
-    floatTexts = floatTexts.filter(t => t.life > 0);
-}
-
-function drawFloatTexts() {
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 18px Microsoft JhengHei';
-    floatTexts.forEach(t => {
-        ctx.globalAlpha = Math.max(0, Math.min(1, t.life / 30));
-        ctx.fillStyle = t.color;
-        ctx.fillText(t.text, t.x, t.y);
-    });
-    ctx.restore();
-    ctx.globalAlpha = 1;
-}
-
 // ==================== 碰撞偵測 ====================
 function checkCollision(b1, b2) {
     if (!b1.active || !b2.active) return false;
@@ -1320,7 +585,7 @@ function checkCollision(b1, b2) {
                 const advantage = Math.min(2.0, 1 + Math.abs(speedDiff) * 0.12);
                 const dirSign = defender === b2 ? 1 : -1;
                 const knockMult = (1 - defender.stats.knockbackResist) * attacker.stats.attackMult;
-                const extraPush = impact * 0.55 * advantage * knockMult * (0.8 + Math.random() * 0.5);
+                const extraPush = impact * 0.1375 * advantage * knockMult * (0.8 + Math.random() * 0.5);
                 defender.vx += nx * extraPush * dirSign;
                 defender.vy += ny * extraPush * dirSign;
                 // 攻擊方小幅後座，保持衝勢
@@ -1342,33 +607,19 @@ function checkCollision(b1, b2) {
             });
 
             // 根據碰撞強度損失旋轉值（攻擊方損耗小、被攻擊方損耗大 + 隨機浮動，再乘陀螺攻防）
-            // 技能修正：攻擊方衝刺/點燃增傷、被攻擊方壁壘減傷、疾影免傷、反甲反射
             const randSpin = 0.8 + Math.random() * 0.6;
             if (defender) {
-                const defInv = (typeof defender.isInvulnerable === 'function') && defender.isInvulnerable();
-                const atkInv = (typeof attacker.isInvulnerable === 'function') && attacker.isInvulnerable();
-                if (!defInv) {
-                    defender.spin -= impact * (0.6 + Math.random() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
-                }
-                if (!atkInv) {
-                    attacker.spin -= impact * (0.22 + Math.random() * 0.15) * randSpin * attacker.stats.defenseMult;
-                }
-                // 無敵中不疊混亂
-                if (!defInv) {
-                    // 被攻擊方操控不穩定，混亂時間與衝擊成正比（防禦型減免）
-                    defender.wobble = (35 + impact * 5 + Math.random() * 20) * (1 - defender.stats.wobbleResist);
-                }
-                if (!atkInv) {
-                    attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
-                }
+                defender.spin -= impact * (0.6 + Math.random() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
+                attacker.spin -= impact * (0.22 + Math.random() * 0.15) * randSpin * attacker.stats.defenseMult;
+                // 被攻擊方操控不穩定，混亂時間與衝擊成正比
+                defender.wobble = (35 + impact * 5 + Math.random() * 20) * (1 - defender.stats.wobbleResist);
+                attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
             } else {
                 const spinLoss = impact * 0.5 * randSpin;
-                const b1Inv = (typeof b1.isInvulnerable === 'function') && b1.isInvulnerable();
-                const b2Inv = (typeof b2.isInvulnerable === 'function') && b2.isInvulnerable();
-                if (!b1Inv) b1.spin -= spinLoss * b2.stats.attackMult * b1.stats.defenseMult;
-                if (!b2Inv) b2.spin -= spinLoss * b1.stats.attackMult * b2.stats.defenseMult;
-                if (!b1Inv) b1.wobble = Math.max(b1.wobble, (12 + Math.random() * 10) * (1 - b1.stats.wobbleResist));
-                if (!b2Inv) b2.wobble = Math.max(b2.wobble, (12 + Math.random() * 10) * (1 - b2.stats.wobbleResist));
+                b1.spin -= spinLoss * b2.stats.attackMult * b1.stats.defenseMult;
+                b2.spin -= spinLoss * b1.stats.attackMult * b2.stats.defenseMult;
+                b1.wobble = Math.max(b1.wobble, (12 + Math.random() * 10) * (1 - b1.stats.wobbleResist));
+                b2.wobble = Math.max(b2.wobble, (12 + Math.random() * 10) * (1 - b2.stats.wobbleResist));
             }
             
             // 設定碰撞冷卻（帶隨機，避免固定節奏連撞）
@@ -1412,22 +663,11 @@ class AIController {
         // 模擬人類反應：方向決策每幾幀才更新一次，幀之間維持按鍵不變
         this.decisionTimer = 0;
         this.heldKeys = { up: false, down: false, left: false, right: false };
-        this.skillTimer = 120; // 技能評估計時（避免開場秒放）
-        this.autoSkill = true; // 人類託管時設為 false：只自動走位、不自動放招
         this.pickStrategy(true);
     }
 
     pickStrategy(initial = false) {
-        const typeId = this.beyblade.typeId;
-        let pool;
-        if (typeId === 'attack') {
-            pool = ['rush', 'rush', 'intercept', 'flank', 'harass'];
-        } else if (typeId === 'defense') {
-            pool = ['ambush', 'intercept', 'rush', 'flank', 'harass'];
-        } else {
-            // 持久型：靠走位磨血
-            pool = ['harass', 'flank', 'intercept', 'rush', 'ambush'];
-        }
+        const pool = ['rush', 'intercept', 'ambush', 'flank', 'harass'];
         let next = this.strategy;
         if (pool.length > 1) {
             do {
@@ -1568,41 +808,10 @@ class AIController {
             this.decisionTimer = 4 + Math.random() * 4;
         }
 
-        // 跟人類完全一樣的加速 + 限速（公平關鍵：無直接改 vx/vy、無爆發、無超速）
-        // 例外：烈焰衝刺是正式技能（有 CD 與增傷窗口），與作弊的瞬移不同
+
         const k = this.heldKeys;
         applyControl(b, k.up, k.down, k.left, k.right, dt, b.stats.accel);
         limitSpeed(b);
-        if (this.autoSkill) this.useSkills(dt);
-    }
-
-    // 依情境施放特殊技能（只放 CD 就緒的招，並帶隨機評估間隔避免完美連放）
-    useSkills(dt) {
-        const b = this.beyblade;
-        const t = this.target;
-        if (!b.active || !b.launched || b.spin <= 0) return;
-        if (!t.active) return;
-        if (typeof b.skillReady !== 'function') return;
-        this.skillTimer -= dt;
-        if (this.skillTimer > 0) return;
-        this.skillTimer = 30 + Math.random() * 30; // 每約 0.5–1 秒評估一次
-        const dx = t.x - b.x, dy = t.y - b.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const spinFrac = b.maxSpin ? b.spin / b.maxSpin : 1;
-        const id = b.typeId;
-        // 各自大招優先（每種三招：slot 1＋slot 2）
-        if (id === 'attack') {
-            if (dist < 380 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-            if (dist < 450 && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-        } else if (id === 'defense') {
-            if ((dist < 550 || spinFrac < 0.6) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-            if ((dist > 150 || spinFrac < 0.7) && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-        } else {
-            if ((spinFrac < 0.9 || dist < 650) && b.skillIds.length > 2 && b.skillReady(2)) { b.tryCastSkill(2, t); return; }
-            if (dist < 800 && b.skillReady(1)) { b.tryCastSkill(1, t); return; }
-        }
-        // 共通衝撞（slot 0，CD 短）：中距離就用
-        if (dist > 120 && dist < 450 && b.skillReady(0)) { b.tryCastSkill(0, t); return; }
     }
 }
 
@@ -1610,9 +819,7 @@ class AIController {
 let player1 = null;
 let player2 = null;
 let aiController = null;
-// 人類託管自動追擊：走位交給 AI，玩家只按技能鍵
-let autoPilot1 = null;
-let autoPilot2 = null;
+
 
 // 發射系統（來回跑動的計量表：時機決定力道，力道決定初速+旋轉值）
 let launchPower = 0;
@@ -1627,7 +834,6 @@ const keys = {};
 // ==================== DOM 元素 ====================
 const menuScreen = document.getElementById('menu-screen');
 const helpScreen = document.getElementById('help-screen');
-const selectScreen = document.getElementById('select-screen');
 const launchScreen = document.getElementById('launch-screen');
 const roundEndScreen = document.getElementById('round-end-screen');
 const gameEndScreen = document.getElementById('game-end-screen');
@@ -1646,124 +852,27 @@ const p1Bey = document.getElementById('p1-bey');
 const p2Bey = document.getElementById('p2-bey');
 const roundNumberDisplay = document.getElementById('round-number');
 
-const selectTitle = document.getElementById('select-title');
-const selectHint = document.getElementById('select-hint');
-const beyCards = document.getElementById('bey-cards');
-const btnSelectConfirm = document.getElementById('btn-select-confirm');
 
 // ==================== 遊戲流程控制 ====================
 function showScreen(screen) {
-    [menuScreen, helpScreen, selectScreen, launchScreen, roundEndScreen, gameEndScreen].forEach(s => {
+    [menuScreen, helpScreen, launchScreen, roundEndScreen, gameEndScreen].forEach(s => {
         if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
 }
 
-function beyName(id) {
-    return (BEYBLADE_TYPES[id] || BEYBLADE_TYPES.attack).name;
-}
-
 function updateBeyLabels() {
-    if (p1Bey) p1Bey.textContent = selectedP1 ? `🌀 ${beyName(selectedP1)}` : '';
-    if (p2Bey) p2Bey.textContent = selectedP2 ? `🌀 ${beyName(selectedP2)}` : '';
-}
-
-// ==================== 陀螺選擇 ====================
-const STAT_LABELS = { speed: '速度', stamina: '持久', attack: '攻擊', defense: '防禦', control: '操控' };
-
-function openSelect() {
-    currentState = GameState.SELECT;
-    selectedP1 = null;
-    selectedP2 = null;
-    currentPicker = 1;
-    pendingSelection = null;
-    renderSelectCards();
-    updateSelectScreen();
-    showScreen(selectScreen);
-    hud.classList.add('hidden');
-    updateBeyLabels();
-}
-
-function renderSelectCards() {
-    if (!beyCards) return;
-    beyCards.innerHTML = '';
-    BEYBLADE_ORDER.forEach(id => {
-        const t = BEYBLADE_TYPES[id];
-        const card = document.createElement('div');
-        card.className = 'bey-card';
-        card.dataset.beyId = id;
-        const texFile = (typeof BEY_TEXTURE_FILES !== 'undefined' && BEY_TEXTURE_FILES[id]) ? BEY_TEXTURE_FILES[id] : ('assets/bey-' + id + '.png');
-        card.innerHTML = `
-            <div class="bey-preview bey-preview-${id}" style="box-shadow:0 0 18px ${t.glowColor}, 0 0 34px ${t.glowColor}55"><img src="${texFile}" alt="${t.name}" draggable="false" onerror="this.style.display='none'"></div>
-            <div class="bey-name">${t.name}</div>
-            <div class="bey-desc">${t.desc}</div>
-            <div class="bey-skills">
-                ${(t.skills || []).map((sid, i) => {
-                    const sd = SKILL_DEFS[sid];
-                    if (!sd) return '';
-                    const keyHint = ((typeof currentPicker !== 'undefined' && currentPicker === 2 && gameMode === 'pvp') ? ['，', '．', '／'] : ['F', 'G', 'H'])[i] || '';
-                    return `<div class="bey-skill ${sd.kind === 'ult' ? 'ult' : ''}"><span>${sd.icon} ${sd.name}</span><span class="skill-key-hint">${keyHint}</span><span class="bey-skill-cd">CD${sd.cooldown}s</span><div class="bey-skill-desc">${sd.desc}</div></div>`;
-                }).join('')}
-            </div>
-            <div class="bey-stats">
-                ${Object.keys(STAT_LABELS).map(k => `
-                    <div class="stat-row">
-                        <span class="stat-label">${STAT_LABELS[k]}</span>
-                        <div class="stat-track"><div class="stat-fill stat-${id}" style="width:${t.display[k] * 20}%"></div></div>
-                    </div>`).join('')}
-            </div>`;
-        card.addEventListener('click', () => {
-            pendingSelection = id;
-            beyCards.querySelectorAll('.bey-card').forEach(c => {
-                c.classList.toggle('selected', c.dataset.beyId === id);
-            });
-            updateSelectScreen();
-        });
-        beyCards.appendChild(card);
-    });
-}
-
-function updateSelectScreen() {
-    if (!selectTitle || !btnSelectConfirm) return;
-    const who = currentPicker === 1 ? '🔵 玩家 1' : (gameMode === 'pve' ? '🔵 玩家' : '🔴 玩家 2');
-    selectTitle.textContent = `${who} 選擇陀螺`;
-    if (selectHint) {
-        if (gameMode === 'pvp' && currentPicker === 2 && selectedP1) {
-            selectHint.textContent = `玩家 1 已選：${beyName(selectedP1)}（可與對手相同）`;
-        } else if (gameMode === 'pve') {
-            selectHint.textContent = 'AI 將在你確認後隨機選擇';
-        } else {
-            selectHint.textContent = '兩人可選相同陀螺，下一回合沿用';
-        }
+    const distance = Math.hypot(player1.x - player2.x, player1.y - player2.y);
+    function label(b, key, el) {
+        const skill = b.stats.ability;
+        const ready = distance <= skill.range;
+        const state = b.pulse > 0 ? '發動！' : b.cooldown > 0 ? Math.ceil(b.cooldown / 60) + '秒' : ready ? '就緒' : '靠近';
+        const text = b.typeName + ' [' + key + '] ' + skill.name + ' · ' + state;
+        if (el.textContent !== text) el.textContent = text;
+        el.style.color = ready && !b.cooldown ? '#60ffbc' : '#ffdc74';
     }
-    btnSelectConfirm.disabled = !pendingSelection;
-    btnSelectConfirm.textContent = (gameMode === 'pvp' && currentPicker === 1) ? '確認，換玩家 2 選' : '確認出戰！';
-}
-
-function confirmSelection() {
-    if (!pendingSelection) return;
-    if (currentPicker === 1) {
-        selectedP1 = pendingSelection;
-        pendingSelection = null;
-        if (gameMode === 'pvp') {
-            currentPicker = 2;
-            renderSelectCards();
-            updateSelectScreen();
-            return;
-        }
-        // PVE：AI 隨機
-        selectedP2 = BEYBLADE_ORDER[Math.floor(Math.random() * BEYBLADE_ORDER.length)];
-        updateBeyLabels();
-        if (selectTitle) selectTitle.textContent = `🤖 AI 選擇了：${beyName(selectedP2)}！`;
-        if (selectHint) selectHint.textContent = '即將進入戰鬥…';
-        btnSelectConfirm.disabled = true;
-        setTimeout(startRound, 800);
-    } else {
-        selectedP2 = pendingSelection;
-        pendingSelection = null;
-        updateBeyLabels();
-        startRound();
-    }
+    label(player1, 'F', p1Bey);
+    label(player2, gameMode === 'pve' ? 'AI' : 'G', p2Bey);
 }
 
 function startGame(mode) {
@@ -1774,19 +883,16 @@ function startGame(mode) {
     if (mode === 'pve') {
         p2Name.textContent = '🤖 AI';
     } else {
-        p2Name.textContent = '🔴 玩家 2';
+        p2Name.textContent = '🔴 玩家 2 · G 發動能力';
     }
     
     updateScoreDisplay();
-    openSelect();
+    startRound();
 }
 
 function startRound() {
-    // 創建陀螺（使用選擇畫面的結果；沿用整場，不重選）
-    const t1 = selectedP1 || 'attack';
-    const t2 = selectedP2 || 'attack';
-    player1 = new Beyblade(150, canvas.height / 2, t1, 1);
-    player2 = new Beyblade(canvas.width - 150, canvas.height / 2, t2, 2);
+    player1 = new Beyblade(150, canvas.height / 2, pickers[0].value, 1);
+    player2 = new Beyblade(canvas.width - 150, canvas.height / 2, pickers[gameMode === 'pve' ? 0 : 1].value, 2);
     
     // 設定發射位置和角度
     player1.launchX = 150;
@@ -1794,27 +900,16 @@ function startRound() {
     player2.launchX = canvas.width - 150;
     player2.launchY = canvas.height / 2;
     
-    // 創建 AI（人類陀螺自動追擊走位、只留技能給玩家；pvp 時清除舊 AI，避免 pve 切換後仍控制 p2）
     if (gameMode === 'pve') {
-        // P1 是人類：走位託管、技能手動；P2 是 AI：走位+技能全自動
-        autoPilot1 = new AIController(player1, player2);
-        autoPilot1.autoSkill = false;
-        autoPilot2 = null;
         aiController = new AIController(player2, player1);
     } else {
-        // 雙人：雙方走位都託管，技能各自手動
-        autoPilot1 = new AIController(player1, player2);
-        autoPilot1.autoSkill = false;
-        autoPilot2 = new AIController(player2, player1);
-        autoPilot2.autoSkill = false;
         aiController = null;
     }
     
-    // 重置粒子與飄字
+    // 重置粒子
     particles = [];
     impactRings = [];
     screenShake.t = 0; screenShake.mag = 0;
-    floatTexts = [];
     
     // 開始發射階段
     currentState = GameState.LAUNCH;
@@ -1828,20 +923,19 @@ function startRound() {
     updateScoreDisplay();
     updateBeyLabels();
     updateSpinBars();
-    updateSkillHUD();
     updateLaunchScreen();
 }
 
 function updateLaunchScreen() {
     if (currentLauncher === 1) {
-        launchTitle.textContent = `🔵 玩家 1「${beyName(selectedP1)}」準備發射！`;
+        launchTitle.textContent = `🔵 玩家 1「${player1.typeName}」準備發射！`;
         launchInstruction.textContent = '按住 空白鍵 蓄力，在高能量區放開！能量越高越快越持久';
     } else {
         if (gameMode === 'pve') {
-            launchTitle.textContent = `🤖 AI「${beyName(selectedP2)}」準備發射！`;
+            launchTitle.textContent = `🤖 AI「${player2.typeName}」準備發射！`;
             launchInstruction.textContent = 'AI 即將發射...';
         } else {
-            launchTitle.textContent = `🔴 玩家 2「${beyName(selectedP2)}」準備發射！`;
+            launchTitle.textContent = `🔴 玩家 2「${player2.typeName}」準備發射！`;
             launchInstruction.textContent = '按住 Enter 蓄力，在高能量區放開！能量越高越快越持久';
         }
     }
@@ -1879,6 +973,8 @@ function endRound(winner) {
 }
 
 function endGame() {
+    if (currentState === GameState.GAME_END) return;
+    recordMatch();
     currentState = GameState.GAME_END;
     
     let winnerText;
@@ -1901,6 +997,7 @@ function updateScoreDisplay() {
 }
 
 function updateSpinBars() {
+    updateBeyLabels();
     if (player1) {
         const pct = player1.maxSpin > 0 ? (player1.spin / player1.maxSpin * 100) : 0;
         p1Spin.style.width = `${Math.max(0, Math.min(100, pct))}%`;
@@ -1910,47 +1007,6 @@ function updateSpinBars() {
         p2Spin.style.width = `${Math.max(0, Math.min(100, pct))}%`;
     }
 }
-
-// ==================== 特殊技能：施放入口＋HUD ====================
-function castSkill(playerId, slot) {
-    if (currentState !== GameState.PLAYING) return;
-    if (playerId === 2 && gameMode !== 'pvp') return; // PVE 時 P2 由 AI 控制
-    const me = playerId === 1 ? player1 : player2;
-    const foe = playerId === 1 ? player2 : player1;
-    if (!me || !foe) return;
-    if (me.tryCastSkill(slot, foe)) updateSkillHUD();
-}
-
-function skillSlotHTML(bey, slot, keyLabel) {
-    if (!bey || !bey.skillIds) return '';
-    const def = SKILL_DEFS[bey.skillIds[slot]];
-    if (!def) return '';
-    const cd = Math.max(0, bey.cooldowns[slot] || 0);
-    const ready = cd <= 0;
-    const secs = (cd / 60).toFixed(cd > 0 && cd < 60 ? 1 : 0);
-    return `<div class="skill-slot ${ready ? 'ready' : 'cooling'} ${def.kind === 'ult' ? 'ult' : ''}">` +
-        `<span class="skill-icon">${def.icon}</span>` +
-        `<span class="skill-key">${keyLabel}</span>` +
-        (ready ? '' : `<span class="skill-cd">${secs}</span>`) +
-        `<span class="skill-tip">${def.name}（CD ${def.cooldown}s）：${def.desc}</span>` +
-        `</div>`;
-}
-
-function updateSkillHUD() {
-    const p1Skills = document.getElementById('p1-skills');
-    const p2Skills = document.getElementById('p2-skills');
-    const p1Keys = ['F', 'G', 'H'];
-    const p2Keys = ['，', '．', '／'];
-    if (p1Skills && player1) {
-        const h = player1.skillIds.map((_, i) => skillSlotHTML(player1, i, p1Keys[i] || '')).join('');
-        if (h !== lastSkillHTML.p1) { p1Skills.innerHTML = h; lastSkillHTML.p1 = h; }
-    }
-    if (p2Skills && player2) {
-        const h = player2.skillIds.map((_, i) => skillSlotHTML(player2, i, p2Keys[i] || '')).join('');
-        if (h !== lastSkillHTML.p2) { p2Skills.innerHTML = h; lastSkillHTML.p2 = h; }
-    }
-}
-let lastSkillHTML = { p1: '', p2: '' };
 
 // ==================== 繪製競技場 ====================
 function drawArena() {
@@ -2055,8 +1111,6 @@ function drawLaunchScreen() {
 
 // ==================== 雙人對戰控制 ====================
 function applyControl(b, up, down, left, right, dt, acceleration) {
-    // 狂暴亂衝／磐石核心期間不受操控（亂衝由技能自動轉向，核心錨定中心）
-    if (b.buffs && (b.buffs.frenzy > 0 || b.buffs.core > 0)) return;
     // 被撞混亂時操控大幅下降 + 隨機打滑（各陀螺抗混亂不同：持久最穩、攻擊最飄）
     let acc = acceleration;
     if (b.wobble > 0) {
@@ -2070,9 +1124,11 @@ function applyControl(b, up, down, left, right, dt, acceleration) {
     if (right) b.vx += acc * dt;
 }
 
-function limitSpeed(b) {
+const PLAYER_SPEED_FACTOR = 1.15;
+
+function limitSpeed(b, factor = 1) {
     const s = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-    const max = (typeof b.getEffectiveMaxSpeed === 'function') ? b.getEffectiveMaxSpeed() : b.stats.maxSpeed;
+    const max = b.stats.maxSpeed * factor;
     if (s > max) {
         b.vx = (b.vx / s) * max;
         b.vy = (b.vy / s) * max;
@@ -2082,73 +1138,159 @@ function limitSpeed(b) {
 function handlePlayerInput(dt) {
     if (currentState !== GameState.PLAYING) return;
 
-    // 人類陀螺自動追擊：走位由託管 AI 經同一套物理輸出，玩家只負責按技能鍵（F/G、，/．）
-    if (autoPilot1 && player1 && player1.active && player1.launched) {
-        autoPilot1.beyblade = player1;
-        autoPilot1.target = player2;
-        autoPilot1.update(dt);
+    if (player1.active && player1.launched) {
+        applyControl(player1, keys.KeyW, keys.KeyS, keys.KeyA, keys.KeyD, dt, player1.stats.accel * PLAYER_SPEED_FACTOR);
+        limitSpeed(player1, PLAYER_SPEED_FACTOR);
     }
-
-    if (autoPilot2 && player2 && player2.active && player2.launched) {
-        autoPilot2.beyblade = player2;
-        autoPilot2.target = player1;
-        autoPilot2.update(dt);
+    if (gameMode === 'pvp' && player2.active && player2.launched) {
+        applyControl(player2, keys.ArrowUp, keys.ArrowDown, keys.ArrowLeft, keys.ArrowRight, dt, player2.stats.accel * PLAYER_SPEED_FACTOR);
+        limitSpeed(player2, PLAYER_SPEED_FACTOR);
     }
-}
-
-// ==================== 旋風分身：更新＋放毒 ====================
-// 分身自動追擊敵方主陀螺（無技能）；毒發作期間對敵方主體與敵方分身放毒
-function emitClonePoison(c, victim) {
-    if (!c || !c.active || c.spin <= 0) return;
-    if (!victim || !victim.active || victim.spin <= 0 || !victim.buffs) return;
-    if ((typeof victim.isInvulnerable === 'function') && victim.isInvulnerable()) return;
-    const def = SKILL_DEFS.mirror;
-    const dx = victim.x - c.x, dy = victim.y - c.y;
-    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    if (dist <= (def.poisonRadius || 220) + victim.radius && victim.buffs.poisonHitCd <= 0) {
-        victim.spin -= (def.hitDamage || 7);
-        victim.buffs.poison = (def.poisonDuration || 4) * 60;
-        victim.buffs.poisonHitCd = 60;
-        if (typeof addFloatText === 'function') {
-            try { addFloatText(victim.x, victim.y - victim.radius - 16, '☠️ 中毒！', '#88ff88'); } catch (e) {}
-        }
-    }
-}
-
-function updateClones(owner, foe, dt) {
-    if (!owner || !owner.clones || !foe) return;
-    for (const c of owner.clones) {
-        if (!c.active || c.spin <= 0) continue;
-        // 橫衝直撞的分身（狂暴亂衝中）不轉彎：方向只由碰撞改變，這裡不做追擊轉向
-        const isRushing = !!(c.buffs && c.buffs.frenzy > 0);
-        // 簡單追擊敵方主陀螺（與操控同量級加速度＋同限速，公平；僅非橫衝分身）
-        if (foe.active && !isRushing) {
-            const dx = foe.x - c.x, dy = foe.y - c.y;
-            const d = Math.sqrt(dx * dx + dy * dy) || 1;
-            if (d > 1) {
-                c.vx += (dx / d) * c.stats.accel * dt;
-                c.vy += (dy / d) * c.stats.accel * dt;
-            }
-            limitSpeed(c);
-        }
-        if (typeof c.update === 'function') c.update(dt, foe);
-        if (c.clonePoisonTime > 0) c.clonePoisonTime -= dt;
-        if (c.cloneLife > 0) c.cloneLife -= dt;
-        if (c.cloneLife <= 0) { c.active = false; continue; }
-        if (c.clonePoisonTime > 0) {
-            emitClonePoison(c, foe);
-            if (foe.clones) {
-                for (const fc of foe.clones) {
-                    if (fc !== c) emitClonePoison(c, fc);
-                }
-            }
-        }
-    }
-    owner.clones = owner.clones.filter(c => c.active && c.spin > 0 && c.cloneLife > 0);
 }
 
 // ==================== 主迴圈 ====================
 let lastTime = 0;
+
+// 每種能力在發動後的 48 幀內繪製專屬特效。
+function drawAbility(b, target) {
+    if (!(b.pulse > 0)) return;
+    const t = 1 - b.pulse / 48;
+    const tau = Math.PI * 2;
+    const r = 40 + 105 * (1 - (1 - t) ** 3);
+    const color = b.color;
+    const line = (points, width = 3, ink = color) => {
+        ctx.beginPath();
+        ctx.moveTo(...points[0]);
+        for (const p of points.slice(1)) ctx.lineTo(...p);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = ink;
+        ctx.stroke();
+    };
+    const arc = (x, y, radius, start = 0, length = tau, width = 3) => {
+        ctx.beginPath();
+        ctx.arc(x, y, radius, start, start + length);
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+    };
+    const radial = (count, draw, offset = 0) => {
+        for (let i = 0; i < count; i++) {
+            ctx.save();
+            ctx.rotate(offset + i * tau / count);
+            draw(i);
+            ctx.restore();
+        }
+    };
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (1 - t) * 2.5);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.translate(b.x, b.y);
+    const dx = target.x - b.x, dy = target.y - b.y;
+    switch (b.typeId) {
+        case 'nova':
+            arc(0, 0, r);
+            arc(0, 0, r * 0.8);
+            radial(6, () => line([[r-12,-7],[r+10,0],[r-12,7]], 3, 'white'), t);
+            break;
+        case 'ember':
+            ctx.translate(dx, dy);
+            for (let i = -5; i <= 5; i++) {
+                const x = i * 11, h = 60 + 30 * Math.sin(i * 4 + t * 14);
+                line([[x,28],[x-8,-h/3],[x+6,-h-30*t]], 7);
+                line([[x,24],[x-6,-h/2]], 3, '#ffc32f');
+            }
+            break;
+        case 'tide':
+            radial(4, () => arc(33, 0, 100-64*t, 0, 2.5, 6), -t*4);
+            break;
+        case 'bolt': {
+            ctx.rotate(Math.atan2(dy, dx));
+            const length = Math.hypot(dx, dy);
+            const path = Array.from({length: 13}, (_, i) =>
+                [length*i/12, i === 0 || i === 12 ? 0 : 24*Math.sin(i*9+Math.floor(t*14))]);
+            line(path, 8);
+            line(path, 2, 'white');
+            break;
+        }
+        case 'jade':
+            radial(8, () => line([[40,0],[66,-16],[r,0],[66,16],[40,0]], 4), t*0.7);
+            break;
+        case 'moon':
+            for (let i = 0; i < 5; i++) {
+                const f = (t*1.5+i/5)%1;
+                arc(dx*(1-f), dy*(1-f)-50*Math.sin(f*Math.PI), 13, f*tau, 4, 5);
+            }
+            break;
+        case 'sun':
+            ctx.rotate(b.fxAngle);
+            for (let i = -3; i <= 3; i++) line([[-r*1.3,i*17],[-20,i*8],[55,i*4]], 5);
+            arc(0,0,54, -1.6, 3.2, 7);
+            break;
+        case 'frost':
+            ctx.translate(dx,dy);
+            radial(6, () => {
+                line([[25,0],[r*0.8,0]]);
+                line([[r*0.7,-16],[r*0.55,0],[r*0.7,16]]);
+            }, t*0.35);
+            break;
+        case 'comet':
+            ctx.translate(dx,dy);
+            for (let i = -2; i <= 2; i++) {
+                const y = 260*t-145-15*Math.abs(i), x = i*34-y*0.5;
+                line([[x+44,y-88],[x,y]], 6);
+                arc(x,y,6,0,tau,6);
+            }
+            break;
+        case 'storm':
+            ctx.translate(dx,dy);
+            for (let i = 0; i < 7; i++) {
+                ctx.save();
+                ctx.translate(12*Math.sin(i+t*8),40-i*18);
+                ctx.scale(1,0.32);
+                arc(0,0,34+10*i,t*12+i,5,5);
+                ctx.restore();
+            }
+            break;
+        case 'flare':
+            ctx.translate(dx,dy);
+            radial(16, i => line([[32,-6],[r*(i%2 ? 0.7 : 1.2),0],[32,6]],4), t*0.5);
+            break;
+        case 'aurora':
+            for (let i = 0; i < 3; i++) {
+                line(Array.from({length: 41}, (_, j) =>
+                    [j*6-120,30*Math.sin(j/6+i+t*6)+i*20-90*t]), 5, [color,'#57acff','#ae77ff'][i]);
+            }
+            break;
+        case 'eclipse':
+            ctx.translate(dx,dy);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#18042e';
+            ctx.beginPath();
+            ctx.arc(0,0,68,0,tau);
+            ctx.fill();
+            arc(0,0,69,0,tau,6);
+            arc(0,0,78,t*tau,2,4);
+            break;
+        case 'cosmos':
+            radial(3, () => {
+                ctx.scale(1,0.38);
+                arc(0,0,110,0,tau,2);
+                arc(110*Math.cos(t*9),110*Math.sin(t*9),8,0,tau,6);
+            },t*2);
+            break;
+        case 'crown':
+            ctx.translate(0,-48-24*t);
+            line([[-48,0],[-60,-42],[-23,-22],[0,-62],[23,-22],[60,-42],[48,0],[-48,0]],6);
+            line([[-44,10],[44,10]],4,'white');
+            radial(9, () => line([[76,0],[r,0]],3),t);
+            break;
+    }
+    ctx.restore();
+}
 
 function gameLoop(timestamp) {
     const dt = Math.min((timestamp - lastTime) / 16.67, 2); // 正規化到 60FPS
@@ -2171,11 +1313,7 @@ function gameLoop(timestamp) {
     // 繪製競技場
     drawArena();
     
-    if (currentState === GameState.SELECT) {
-        // 選擇階段：只更新粒子，陀螺尚未創建
-        updateParticles(dt);
-        drawParticles();
-    } else if (currentState === GameState.LAUNCH) {
+    if (currentState === GameState.LAUNCH) {
         // 發射階段凍結陀螺：先發射的一方不再移動/耗損，等雙方都發射才一起開始，保證公平
         // 更新粒子
         updateParticles(dt);
@@ -2188,45 +1326,27 @@ function gameLoop(timestamp) {
         handlePlayerInput(dt);
         if (aiController) {
             aiController.update(dt);
+            castAbility(player2, player1);
         }
         
         // 更新陀螺（人類與 AI 都是先加速度、再統一物理更新，完全公平）
         player1.update(dt, player2);
         player2.update(dt, player1);
 
-        // 更新分身：追擊敵方主陀螺＋放毒
-        updateClones(player1, player2, dt);
-        updateClones(player2, player1, dt);
-
-        // 碰撞偵測（含分身 vs 敵方主體、分身 vs 分身；不打自家本體）
         checkCollision(player1, player2);
-        for (const c of player1.clones) {
-            if (!c.active) continue;
-            checkCollision(c, player2);
-            for (const c2 of player2.clones) {
-                if (c2.active) checkCollision(c, c2);
-            }
-        }
-        for (const c of player2.clones) {
-            if (!c.active) continue;
-            checkCollision(c, player1);
-        }
         
-        // 更新粒子與飄字
+        // 更新粒子
         updateParticles(dt);
-        updateFloatTexts(dt);
         
-        // 繪製陀螺（含分身）
+        // 繪製陀螺
+        drawAbility(player1, player2);
+        drawAbility(player2, player1);
         player1.draw();
         player2.draw();
-        for (const c of player1.clones) c.draw();
-        for (const c of player2.clones) c.draw();
         drawParticles();
-        drawFloatTexts();
         
         // 更新 HUD
         updateSpinBars();
-        updateSkillHUD();
         
         // 檢查勝負（只看 spin 是否歸零；靜止不再判負）
         const p1Dead = !player1.active && player1.spin <= 0;
@@ -2249,11 +1369,19 @@ function gameLoop(timestamp) {
 }
 
 // ==================== 事件處理 ====================
-const GAME_KEYS = ['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyF', 'KeyG', 'KeyH', 'Comma', 'Period', 'Slash'];
+const GAME_KEYS = ['KeyF', 'KeyG', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+window.addEventListener('blur', () => {
+    for (const code of GAME_KEYS) keys[code] = false;
+    isCharging = false;
+});
 document.addEventListener('keydown', (e) => {
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     keys[e.code] = true;
     if (e.repeat) return;
+    if (currentState === GameState.PLAYING) {
+        if (e.code === 'KeyF') castAbility(player1, player2);
+        if (gameMode === 'pvp' && e.code === 'KeyG') castAbility(player2, player1);
+    }
     
     // 發射蓄力
     if (currentState === GameState.LAUNCH && !isCharging) {
@@ -2262,16 +1390,6 @@ document.addEventListener('keydown', (e) => {
         } else if (currentLauncher === 2 && e.code === 'Enter' && gameMode === 'pvp') {
             launchPower = 0; chargeDir = 1; isCharging = true;
         }
-    }
-
-    // 特殊技能施放（P1：F/G/H；P2：，/．/／，僅雙人模式；烈焰沒有第 3 招，按了也不會觸發）
-    if (currentState === GameState.PLAYING) {
-        if (e.code === 'KeyF') castSkill(1, 0);
-        else if (e.code === 'KeyG') castSkill(1, 1);
-        else if (e.code === 'KeyH') castSkill(1, 2);
-        else if (e.code === 'Comma') castSkill(2, 0);
-        else if (e.code === 'Period') castSkill(2, 1);
-        else if (e.code === 'Slash') castSkill(2, 2);
     }
 });
 
@@ -2342,18 +1460,6 @@ document.getElementById('btn-back').addEventListener('click', (e) => {
     currentState = GameState.MENU;
     showScreen(menuScreen);
 });
-document.getElementById('btn-select-confirm').addEventListener('click', (e) => {
-    e.currentTarget.blur();
-    confirmSelection();
-});
-document.getElementById('btn-select-back').addEventListener('click', (e) => {
-    e.currentTarget.blur();
-    currentState = GameState.MENU;
-    selectedP1 = null;
-    selectedP2 = null;
-    hud.classList.add('hidden');
-    showScreen(menuScreen);
-});
 document.getElementById('btn-next-round').addEventListener('click', (e) => {
     e.currentTarget.blur();
     roundNumber++;
@@ -2366,9 +1472,6 @@ document.getElementById('btn-restart').addEventListener('click', (e) => {
 document.getElementById('btn-menu').addEventListener('click', (e) => {
     e.currentTarget.blur();
     currentState = GameState.MENU;
-    selectedP1 = null;
-    selectedP2 = null;
-    pendingSelection = null;
     hud.classList.add('hidden');
     updateBeyLabels();
     showScreen(menuScreen);
