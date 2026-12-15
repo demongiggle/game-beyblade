@@ -1,10 +1,12 @@
 # ⚔️ 戰鬥陀螺大對戰 · game-beyblade
 
-Challenge a friend or take on the AI in this fast, party-ready Beyblade battler. Time your launch, and outspin your rival in a best-of-3 showdown.
+Challenge a friend or take on the AI in this fast, party-ready Beyblade battler. Time your launch, and outspin your rival in a race to four points.
 
-No install. No build. Just open and play.
+Open in a WebGL-enabled browser. Three.js is bundled locally, so no installation or build is required.
 
-![HTML5](https://img.shields.io/badge/html5-canvas-orange) ![JS](https://img.shields.io/badge/vanilla-js-yellow) ![No deps](https://img.shields.io/badge/dependencies-zero-green)
+![HTML5](https://img.shields.io/badge/html5-canvas-orange) ![JS](https://img.shields.io/badge/vanilla-js-yellow) ![WebGL](https://img.shields.io/badge/Three.js-r160-blue)
+
+![Opposing launchers](docs/launch.jpg)
 
 ## 🎮 Play it
 
@@ -27,9 +29,11 @@ No install. No build. Just open and play.
 
 Time your launch, then steer your top. Release the movement keys to coast.
 
-**Launch:** a power bar sweeps back and forth. Release in the high-energy zone to launch faster and spin longer.
+During the shared 3–2–1 countdown, hold your launch key and release to lock in power. Both tops drop together. Without input you launch at 75% power.
 
-**Win a round:** smash into your opponent to drain their spin (`旋轉值`). When it hits zero, they're out. Walls hurt too, so don't get knocked around. First to **2 round wins** takes the match.
+Score **2 points** by knocking your opponent over the rim, or **1 point** when they stop spinning first. Simultaneous eliminations score zero. First to **4 points** wins.
+
+Ride the bank for one accelerating lap and a fast dive to the center. A boosted hit deals 85% more impact damage. Only a collision can knock a top out.
 
 ### Controls
 
@@ -39,7 +43,7 @@ Time your launch, then steer your top. Release the movement keys to coast.
 | Ability (in range) | `F` | `G` |
 | Launch | `Space` | `Enter` |
 
-Start with 星環 (Nova). Every two completed best-of-three matches unlock a stronger top, win or lose. The 15th unlocks after 28 matches. Both players share the browser collection. AI mirrors player one. In local versus, each player activates their own ability. Press the ability key when the HUD turns green. Higher tiers deal more damage over a wider range and recharge faster.
+Start with 星環 (Nova). Every two completed matches unlock a stronger top, win or lose. The 15th unlocks after 28 matches. Both players share the browser collection. AI mirrors player one. In local versus, each player activates their own ability. Press the ability key when the HUD turns green. Higher tiers deal more damage over a wider range and recharge faster.
 
 Full details (in Traditional Chinese) are on the in-game **📖 操作說明** help screen.
 
@@ -47,8 +51,10 @@ Full details (in Traditional Chinese) are on the in-game **📖 操作說明** h
 
 - 👥 Couch versus on one keyboard, or solo vs a fair AI (same physics as you — no cheats)
 - ⚡ Snappy battles: knockback, wobble, sparks
-- 🎨 Rotating tops drawn directly on the canvas
+- 🎨 3D tops, opposed launchers and a curved stadium
 - 📱 Responsive 900×700 arena that scales to your window
+
+![Ability in play](docs/battle.jpg)
 
 ## 🛠️ For builders & tinkerers
 
@@ -56,12 +62,15 @@ Want to tweak balance, add a bey, or learn from the physics? You're welcome here
 
 ```
 index.html      # menus, help, HUD
-game.js         # battle engine: physics, AI, rendering
+game.js         # controls, scoring, effects and AI
+stadium.js      # WebGL stadium, launchers and tops
 style.css       # arena + UI styling
 sim-core.js     # headless battle simulator (shared with the game)
 balance.html    # visual balance lab — win-rate matrix + suggestions
 balance.js      # CLI version: node balance.js --games 300 --seed 42
 ```
+
+Run `node battle.test.js` for focused checks of banked movement, impact damage, scoring and abilities.
 
 Open `balance.html` to run hundreds of simulated battles and see which bey is over- or under-powered, or run it headless:
 
@@ -74,5 +83,7 @@ node balance.js --games 300 --seed 42
 Issues and PRs are welcome — new beys, arenas, sound, mobile touch controls, English UI, you name it. If you run the balance lab, include the seed + games count in your PR so others can reproduce it.
 
 ## 📜 License
+
+Three.js r160 is distributed under its [MIT license](vendor/LICENSE).
 
 MIT — you're free to play, fork, and reuse. See [LICENSE](LICENSE) for details.

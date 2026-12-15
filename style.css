@@ -16,9 +16,9 @@ body {
 
 #game-container {
     position: relative;
-    width: min(900px, 95vw);
+    width: min(1200px, 98vw, 125vh);
     aspect-ratio: 900 / 700;
-    max-height: 95vh;
+    max-height: 98vh;
     border-radius: 20px;
     overflow: hidden;
     box-shadow: 0 0 50px rgba(0, 150, 255, 0.3), 
@@ -136,35 +136,15 @@ h3 {
     margin-right: 5px;
 }
 
-/* 發射畫面 */
-#launch-instruction {
-    font-size: 1.5em;
-    color: #ffcc00;
-    margin-bottom: 20px;
-    animation: pulse 1s ease-in-out infinite;
-}
-
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-}
-
-#launch-power {
-    width: 300px;
-    height: 30px;
-    background: rgba(0, 0, 0, 0.5);
-    border: 2px solid #00aaff;
-    border-radius: 15px;
-    overflow: hidden;
-    margin-top: 20px;
-}
-
-#power-bar {
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #00ff00 0%, #ffff00 50%, #ff0000 100%);
-    transition: width 0.05s;
-}
+/* 同步發射 */
+#stadium, #gameCanvas { position:absolute; inset:0; width:100%; height:100%; background:transparent; }
+#launch-screen { background:none; backdrop-filter:none; pointer-events:none; }
+#launch-title { font: italic 1000 112px/1 Arial,sans-serif; color:white; text-shadow:0 4px 0 #178ddf,0 0 28px #00bfff; margin:0; }
+#launch-instruction { position:absolute; bottom:12%; background:#041123df; color:white; border:1px solid #84ceff77; border-radius:24px; padding:9px 20px; }
+.meters { position:absolute; bottom:6%; display:flex; width:80%; justify-content:space-between; }
+.meters progress { width:44%; height:22px; accent-color:#13d8ff; }
+#charge2 { accent-color:#ff425f; transform:scaleX(-1); }
+#finish-detail { color:#76eeff; margin-bottom:12px; }
 
 /* HUD 樣式 */
 #hud {
@@ -323,3 +303,15 @@ h3 {
 .collection label, .collection small { color: #d8ecff; }
 .collection select { color: white; background: #102542; border: 1px solid #4187ae; padding: 8px; border-radius: 8px; }
 .collection option:disabled { color: #94a8bf; }
+
+#game-container { container-type:inline-size; }
+#hud { padding:1.5%; }
+.player-hud { min-width:0; width:30%; position:relative; background:linear-gradient(110deg,#061327f7,#0c1e35dc); padding:1% 1.4%; }
+.player-hud .player-name, .player-hud .bey-name { font-size:1.55cqw; text-align:left; margin:0 0 1%; }
+.score { position:absolute; right:5%; top:4%; margin:0; font:italic 900 3.6cqw Arial; }
+.spin-bar { height:1cqw; margin:2% 0 0; }
+.round-info { padding:0.8% 2%; background:#081120e6; }
+#round-number {font-size:1.7cqw;}
+#launch-title {font-size:12cqw;}
+#launch-instruction {font-size:1.85cqw;}
+#menu-screen {overflow:auto; justify-content:safe center;}

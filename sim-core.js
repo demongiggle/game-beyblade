@@ -24,7 +24,7 @@
         '彗星雨', '風暴眼', '爆炎', '極光幕', '暗日', '銀河震盪', '王者領域'
     ];
 
-    const POWER = 3;
+    const POWER = 9;
     const effects = {
         nova: ['近身震暈', (b, t, d) => { if (d < 110) t.wobble = Math.max(t.wobble, 8 * POWER); }],
         ember: ['灼燒兩秒', (b, t) => { t.burn = 120; }],
@@ -113,6 +113,71 @@
     let R = Math.random;
     function setRng(fn) { R = fn; }
 
+    const trackRadius = 287;
+    const bowlHeight = r => 17 * (r / 320) ** 2 + 54 * (r / 320) ** 6;
+    const boosted = b => !!b.orbit || b.dive > 0;
+    const locked = b => boosted(b) || b.knock > 0;
+
+    function moveInBowl(b, dt) {
+        let x = b.x - 450, y = b.y - 350;
+        let r = Math.hypot(x, y) || 0.001;
+        if (b.orbit) {
+            const o = b.orbit;
+            o.speed = Math.min(27, o.speed + 0.38 * dt);
+            const step = Math.min(o.speed * dt / trackRadius, 2 * Math.PI - o.travel);
+            o.travel += step;
+            const angle = o.entry + o.dir * o.travel;
+            const nx = Math.cos(angle), ny = Math.sin(angle);
+            b.x = 450 + trackRadius * nx;
+            b.y = 350 + trackRadius * ny;
+            b.vx = -ny * o.dir * o.speed;
+            b.vy = nx * o.dir * o.speed;
+            if (o.travel >= 2 * Math.PI - 1e-8) {
+                b.orbit = null;
+                b.dive = 13;
+                b.vx = -nx * 29;
+                b.vy = -ny * 29;
+            }
+            return;
+        }
+        if (b.dive > 0) {
+            b.dive -= dt;
+            if (b.dive <= 0) { b.vx *= 0.32; b.vy *= 0.32; }
+        } else if (b.knock > 0) {
+            b.knock -= dt;
+        } else {
+            // 沿碗面斜率回落，盤外緣由導軌接手。
+            const slope = (bowlHeight(r+1) - bowlHeight(r-1)) / 2;
+            b.vx -= slope * x / r * dt * 0.48;
+            b.vy -= slope * y / r * dt * 0.48;
+            const drag = b.stats.friction ** dt;
+            b.vx *= drag;
+            b.vy *= drag;
+        }
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        x = b.x - 450; y = b.y - 350;
+        r = Math.hypot(x, y);
+        if (r < trackRadius) return;
+        if (b.knock > 0 && x*b.vx + y*b.vy > 0) {
+            if (r >= 333) { b.out = true; b.active = false; }
+            return;
+        }
+        b.orbit = {
+            entry: Math.atan2(y, x), travel: 0,
+            dir: x*b.vy - y*b.vx < 0 ? -1 : 1,
+            speed: Math.max(16, Math.min(24, Math.hypot(b.vx,b.vy) + 5))
+        };
+        b.x = 450 + trackRadius*x/r;
+        b.y = 350 + trackRadius*y/r;
+    }
+
+    function result(a,b) {
+        if (a.active && b.active) return null;
+        if (!a.active && !b.active) return { winner: 0, points: 0 };
+        return { winner: a.active ? 1 : 2, points: (a.out || b.out) ? 2 : 1 };
+    }
+
     // ---------------- 模擬用陀螺 ----------------
     class SimBey {
         constructor(x, y, typeId) {
@@ -141,16 +206,13 @@
         update(dt, opp) {
             tickAbility(this, dt);
             if (!this.active) return;
-            this.x += this.vx * dt;
-            this.y += this.vy * dt;
-            const f = this.stats.friction;
-            this.vx *= f; this.vy *= f;
+            moveInBowl(this, dt);
             const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
             if (this.launched) {
                 this.spin -= 0.04 * dt * (1 + speed * 0.05) * this.stats.spinDecayMult;
             }
             if (this.collisionCooldown > 0) this.collisionCooldown -= dt;
-            if (this.wobble > 0) {
+            if (this.wobble > 0 && !locked(this)) {
                 this.wobble -= dt;
                 this.vx += (R() - 0.5) * 0.3 * dt;
                 this.vy += (R() - 0.5) * 0.3 * dt;
@@ -159,17 +221,6 @@
                 this.spin = 0;
                 this.active = false;
             }
-            this.handleWall();
-        }
-        handleWall() {
-            const damping = 0.7;
-            const dmg = this.stats.wallDamage;
-            if (this.x - this.radius < 0) { this.x = this.radius; this.vx = -this.vx * damping; this.spin -= dmg; }
-            if (this.x + this.radius > ARENA_W) { this.x = ARENA_W - this.radius; this.vx = -this.vx * damping; this.spin -= dmg; }
-            if (this.y - this.radius < 0) { this.y = this.radius; this.vy = -this.vy * damping; this.spin -= dmg; }
-            if (this.y + this.radius > ARENA_H) { this.y = ARENA_H - this.radius; this.vy = -this.vy * damping; this.spin -= dmg; }
-            if (this.spin < 0) this.spin = 0;
-            if (this.spin <= 0) this.active = false;
         }
     }
 
@@ -213,7 +264,7 @@
         if (dvn <= 0) return false;
         const s1 = Math.sqrt(b1.vx * b1.vx + b1.vy * b1.vy);
         const s2 = Math.sqrt(b2.vx * b2.vx + b2.vy * b2.vy);
-        const speedDiff = s1 - s2;
+        const speedDiff = s1 - s2 + (Number(boosted(b1)) - Number(boosted(b2))) * 12;
         const attacker = Math.abs(speedDiff) < 1.5 ? null : (speedDiff > 0 ? b1 : b2);
         const defender = attacker === b1 ? b2 : (attacker === b2 ? b1 : null);
         const impact = Math.abs(dvn);
@@ -242,18 +293,30 @@
         });
         const randSpin = 0.8 + R() * 0.6;
         if (defender) {
-            const dmg = impact * (0.6 + R() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
+            const dmg = (boosted(attacker) ? 1.85 : 1) * impact * (0.6 + R() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
+            const launch = impact * (boosted(attacker) ? 1.65 : 1) * (1 - defender.stats.knockbackResist);
+            if (launch > 10) {
+                const sign = defender === b2 ? 1 : -1;
+                const speed = Math.min(34, 10 + launch * 0.65);
+                defender.vx = nx * sign * speed;
+                defender.vy = ny * sign * speed;
+                defender.knock = Math.min(18, 4 + launch * 0.45);
+            }
             defender.spin -= dmg;
             attacker.dealt += dmg;
         attacker.spin -= impact * (0.22 + R() * 0.15) * randSpin * attacker.stats.defenseMult;
         defender.wobble = (35 + impact * 5 + R() * 20) * (1 - defender.stats.wobbleResist);
         attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
         } else {
-            const spinLoss = impact * 0.5 * randSpin;
+            const spinLoss = impact * 0.5 * randSpin * (boosted(b1) && boosted(b2) ? 1.85 : 1);
             { const dd = spinLoss * b2.stats.attackMult * b1.stats.defenseMult; b1.spin -= dd; b2.dealt += dd; }
             { const dd = spinLoss * b1.stats.attackMult * b2.stats.defenseMult; b2.spin -= dd; b1.dealt += dd; }
             b1.wobble = Math.max(b1.wobble, (12 + R() * 10) * (1 - b1.stats.wobbleResist));
             b2.wobble = Math.max(b2.wobble, (12 + R() * 10) * (1 - b2.stats.wobbleResist));
+        }
+        for (const top of [b1,b2]) {
+            top.orbit = null;
+            top.dive = 0;
         }
         b1.collisionCooldown = 8 + R() * 6;
         b2.collisionCooldown = 8 + R() * 6;
@@ -346,7 +409,7 @@
         }
         update(dt) {
             const b = this.b, t = this.t;
-            if (!b.active || !b.launched || !t.active) return;
+            if (!b.active || !b.launched || !t.active || locked(b)) return;
             this.strategyTimer -= dt;
             if (this.strategyTimer <= 0) this.pick(false);
             this.jitterTimer -= dt;
@@ -379,8 +442,8 @@
         const launchPower = (opts.launchPower === undefined) ? 85 : opts.launchPower;
         const maxFrames = opts.maxFrames || 3600;
         setRng(mulberry32(seed));
-        const a = new SimBey(150, ARENA_H / 2, typeA);
-        const b = new SimBey(ARENA_W - 150, ARENA_H / 2, typeB);
+        const a = new SimBey(240, ARENA_H / 2, typeA);
+        const b = new SimBey(ARENA_W - 240, ARENA_H / 2, typeB);
         a.launch(launchPower, 0);
         b.launch(launchPower, Math.PI);
         const botA = new SimBot(a, b);
@@ -394,13 +457,13 @@
             a.update(dt, b);
             b.update(dt, a);
             collide(a, b);
-            const aDead = !a.active && a.spin <= 0;
-            const bDead = !b.active && b.spin <= 0;
+            const aDead = !a.active;
+            const bDead = !b.active;
             if (aDead || bDead) break;
         }
         let winner; // 1 = A, 2 = B, 0 = 平手
-        const aDead = !a.active && a.spin <= 0;
-        const bDead = !b.active && b.spin <= 0;
+        const aDead = !a.active;
+        const bDead = !b.active;
         if (aDead && bDead) {
             winner = a.spin > b.spin ? 1 : (b.spin > a.spin ? 2 : 0);
         } else if (aDead) winner = 2;
@@ -518,7 +581,7 @@
     }
 
     const api = {
-        castAbility, tickAbility,
+        castAbility, tickAbility, collide, bowlHeight, boosted, locked, result, trackRadius,
         ARENA_W: ARENA_W, ARENA_H: ARENA_H,
         BEYBLADE_TYPES: BEYBLADE_TYPES, BEYBLADE_ORDER: BEYBLADE_ORDER,
         mulberry32: mulberry32, setRng: setRng,

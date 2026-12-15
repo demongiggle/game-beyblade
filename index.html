@@ -8,6 +8,7 @@
 </head>
 <body>
     <div id="game-container">
+        <canvas id="stadium"></canvas>
         <canvas id="gameCanvas"></canvas>
         
         <!-- 開始選單 -->
@@ -46,13 +47,13 @@
                 </div>
                 <div class="game-rules">
                     <h3>🎮 遊戲規則</h3>
-                    <p>• 從星環開始，每完成兩場三戰兩勝的比賽就解鎖更強的陀螺，共 15 顆。藍圈為玩家 1，紅圈為對手。</p>
+                    <p>• 從星環開始，每完成兩場完整的比賽就解鎖更強的陀螺，共 15 顆。藍圈為玩家 1，紅圈為對手。</p>
                     <p>• 玩家 1 按 F、玩家 2 按 G，各自發動能力。顯示「靠近」時請縮短距離。</p>
                     <p>• 發射後按方向控制陀螺，放開後會依慣性滑行</p>
-                    <p>• 計量表來回跑動，在高能量區放開！能量越高越快越持久</p>
-                    <p>• 速度快者為攻擊方，被撞方會被強力擊退 + 操控混亂</p>
+                    <p>• 倒數 3、2、1 時按住發射鍵，在高能量區放開，雙方同時出發</p>
+                    <p>• 滑上盤沿加速一圈後衝回中心，強襲撞擊傷害提升 85%</p>
                     <p>• 碰撞有隨機偏轉與傷害浮動，旋轉值歸零即出局</p>
-                    <p>• 三戰兩勝制！同組陀螺整場沿用</p>
+                    <p>• 先得 4 分獲勝！擊飛對手得 2 分，對手先停轉得 1 分</p>
                 </div>
             </div>
             <button id="btn-back" class="menu-btn">返回選單</button>
@@ -62,9 +63,7 @@
         <div id="launch-screen" class="overlay hidden">
             <h2 id="launch-title">準備發射！</h2>
             <p id="launch-instruction">按 空白鍵 發射陀螺</p>
-            <div id="launch-power">
-                <div id="power-bar"></div>
-            </div>
+            <div class="meters"><progress id="charge1" max="100"></progress><progress id="charge2" max="100"></progress></div>
         </div>
         
         <!-- 回合結束 -->
@@ -77,7 +76,8 @@
         <!-- 遊戲結束 -->
         <div id="game-end-screen" class="overlay hidden">
             <h2 id="game-result">🏆 玩家 1 獲勝！🏆</h2>
-            <p id="final-score">最終比分：2 - 0</p>
+            <p id="finish-detail"></p>
+            <p id="final-score">最終比分：4 - 0</p>
             <p id="reward"></p>
             <button id="btn-restart" class="menu-btn">重新開始</button>
             <button id="btn-menu" class="menu-btn">返回選單</button>
@@ -108,6 +108,8 @@
     </div>
     
     <script src="sim-core.js"></script>
+    <script src="vendor/three.min.js"></script>
+    <script src="stadium.js"></script>
     <script src="game.js"></script>
 </body>
 </html>

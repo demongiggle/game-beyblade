@@ -22,10 +22,21 @@ let currentState = GameState.MENU;
 let gameMode = 'pvp'; // 'pvp' 或 'pve'
 let roundNumber = 1;
 let scores = { p1: 0, p2: 0 };
-const WINS_NEEDED = 2; // 三戰兩勝
+const WIN_SCORE = 4;
+const stadiumCanvas = document.getElementById('stadium');
+let stadium;
+try {
+    stadium = createStadium(stadiumCanvas);
+} catch (error) {
+    document.getElementById('menu-screen').textContent = '無法啟動 3D 畫面，請用支援 WebGL 的瀏覽器並開啟硬體加速。';
+    throw error;
+}
+let launchStart, finishStart, pendingResult, accumulator = 0;
+const powers = [75,75];
+const charging = [null,null];
 
 // ==================== 陀螺圖鑑 ====================
-const { BEYBLADE_TYPES, BEYBLADE_ORDER, castAbility, tickAbility } = window.SimCore;
+const { BEYBLADE_TYPES, BEYBLADE_ORDER, castAbility } = window.SimCore;
 const progressKey = 'beyblade.matches.v1';
 const pickers = ['top1', 'top2'].map(id => document.getElementById(id));
 let matches = 0;
@@ -67,288 +78,21 @@ function recordMatch() {
 }
 refreshCollection();
 // ==================== 陀螺類別 ====================
-class Beyblade {
+class Beyblade extends SimCore.SimBey {
     constructor(x, y, typeId, playerId) {
-        const t = BEYBLADE_TYPES[typeId] || BEYBLADE_TYPES.nova;
-        this.x = x;
-        this.y = y;
-        this.vx = 0;
-        this.vy = 0;
-        this.typeId = t.id;
-        this.typeName = t.name;
-        this.stats = t;
-        this.radius = t.radius;
-        this.color = t.color;
-        this.glowColor = t.glowColor;
+        super(x,y,typeId);
         this.playerId = playerId;
-        this.playerColor = playerId === 1 ? '#0088ff' : '#ff4444';
-        
-        // 旋轉系統
-        this.spin = 100; // 旋轉值（生命值）
-        this.maxSpin = 100;
-        this.rotation = 0; // 視覺旋轉角度
-        this.rotationSpeed = 0.3;
-        
-        // 發射狀態
-        this.launched = false;
-        this.active = true;
-        
-        // 發射位置
-        this.launchX = x;
-        this.launchY = y;
-        
-        // 特效
+        this.typeName = this.stats.name;
+        this.color = this.stats.color;
+        this.rotation = 0;
         this.trail = [];
-        this.collisionCooldown = 0;
-        // 被撞後的操控混亂計時（越大越難操控）
-        this.wobble = 0;
-
     }
 
-    // 發射陀螺（力道同時決定初速與旋轉值，才有實質意義；再乘上陀螺特性）
-    launch(power, angle) {
-        const p = Math.max(0, Math.min(100, power));
-        const speed = (3 + p * 0.12) * this.stats.launchSpeedMult;
-        this.vx = Math.cos(angle) * speed;
-        this.vy = Math.sin(angle) * speed;
-        // 弱發射轉不久、強發射轉得久
-        this.maxSpin = (55 + p * 0.45) * this.stats.spinMaxMult;
-        this.spin = this.maxSpin;
-        this.launched = true;
-        this.active = true;
-    }
-    
-    // 更新陀螺狀態
     update(dt, opponent) {
-        tickAbility(this, dt);
-        if (!this.active) return;
-        
-        // 更新位置
-        this.x += this.vx * dt;
-        this.y += this.vy * dt;
-        
-        // 摩擦力減速（各陀螺不同）
-        const friction = this.stats.friction;
-        this.vx *= friction;
-        this.vy *= friction;
-        
-        // 根據速度調整旋轉
-        const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
-        this.rotation += this.rotationSpeed * (1 + speed * 0.1) * dt;
-        
-        // 旋轉值隨時間減少
-        if (this.launched) {
-            this.spin -= 0.04 * dt * (1 + speed * 0.05) * this.stats.spinDecayMult;
-        }
-        
-        // 碰撞冷卻
-        if (this.collisionCooldown > 0) {
-            this.collisionCooldown -= dt;
-        }
-        // 被撞混亂衰減
-        if (this.wobble > 0) {
-            this.wobble -= dt;
-            // 混亂中陀螺會亂晃：加一點隨機漂移
-            this.vx += (Math.random() - 0.5) * 0.3 * dt;
-            this.vy += (Math.random() - 0.5) * 0.3 * dt;
-        }
-        
-        // 記錄軌跡
-        if (speed > 2) {
-            this.trail.push({ x: this.x, y: this.y, alpha: 1 });
-            if (this.trail.length > 20) {
-                this.trail.shift();
-            }
-        }
-        
-        // 更新軌跡透明度
-        this.trail.forEach(t => t.alpha -= 0.05 * dt);
-        this.trail = this.trail.filter(t => t.alpha > 0);
-        
-
-        // 檢查是否出局 (只有 spin 歸零才出局；速度歸零不停賽)
-        if (this.spin <= 0) {
-            this.spin = 0;
-            this.active = false;
-        }
-        
-        // 牆壁碰撞
-        this.handleWallCollision();
-    }
-    
-    // 牆壁碰撞處理
-    handleWallCollision() {
-        const damping = 0.7;
-        const wallDmg = this.stats.wallDamage;
-
-        if (this.x - this.radius < 0) {
-            this.x = this.radius;
-            this.vx = -this.vx * damping;
-            this.spin -= wallDmg;
-            createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.x + this.radius > canvas.width) {
-            this.x = canvas.width - this.radius;
-            this.vx = -this.vx * damping;
-            this.spin -= wallDmg;
-            createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.y - this.radius < 0) {
-            this.y = this.radius;
-            this.vy = -this.vy * damping;
-            this.spin -= wallDmg;
-            createParticles(this.x, this.y, this.color, 5);
-        }
-        if (this.y + this.radius > canvas.height) {
-            this.y = canvas.height - this.radius;
-            this.vy = -this.vy * damping;
-            this.spin -= wallDmg;
-            createParticles(this.x, this.y, this.color, 5);
-        }
-    }
-    
-    // 繪製陀螺
-    draw() {
-        if (!this.active && this.spin <= 0) return;
-        
-        ctx.save();
-        // 被撞混亂時抖動，提示操控不穩
-        if (this.wobble > 0) {
-            ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
-        }
-        
-        // 繪製軌跡
-        this.trail.forEach(t => {
-            ctx.beginPath();
-            ctx.arc(t.x, t.y, this.radius * 0.6, 0, Math.PI * 2);
-            ctx.fillStyle = this.color + Math.floor(t.alpha * 120).toString(16).padStart(2, '0');
-            ctx.fill();
-        });
-        
-        // 發光效果
-        ctx.shadowColor = this.glowColor;
-        ctx.shadowBlur = 20;
-
-        this.drawNova();
-        this.drawBeyGloss();
-
-        ctx.restore();
-
-        // 玩家色外環（同種陀螺也能分辨 P1 / P2）
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius + 4, 0, Math.PI * 2);
-        ctx.strokeStyle = this.playerColor;
-        ctx.lineWidth = 4;
-        ctx.stroke();
-        ctx.restore();
-        
-        // 玩家標記 + 陀螺名
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 14px Microsoft JhengHei';
-        ctx.textAlign = 'center';
-        ctx.fillText(`P${this.playerId} ${this.typeName}`, this.x, this.y - this.radius - 12);
-    }
-
-    drawNova() {
-        ctx.save();
-        ctx.translate(this.x, this.y);
-        ctx.rotate(this.rotation);
-        ctx.scale(this.radius / 36, this.radius / 36);
-        const disc = (radius, color) => {
-            ctx.beginPath();
-            ctx.arc(0, 0, radius, 0, Math.PI * 2);
-            ctx.fillStyle = color;
-            ctx.fill();
-        };
-        disc(35, '#142440');
-        ctx.shadowBlur = 0;
-        disc(32, '#ffcf58');
-        disc(29, '#073755');
-        const metal = ctx.createLinearGradient(0, -35, 0, -9);
-        metal.addColorStop(0, '#ecfffd');
-        metal.addColorStop(0.32, this.color);
-        metal.addColorStop(1, '#03648d');
-        for (let i = 0; i < this.stats.blades; i++) {
-            ctx.rotate(2 * Math.PI / this.stats.blades);
-            ctx.beginPath();
-            ctx.moveTo(-10, -10);
-            ctx.quadraticCurveTo(-20, -22, -6, -35);
-            ctx.lineTo(12, -33);
-            ctx.lineTo(3, -26);
-            ctx.lineTo(8, -13);
-            ctx.closePath();
-            ctx.fillStyle = metal;
-            ctx.fill();
-            ctx.strokeStyle = '#04203a';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-            ctx.fillStyle = '#ffdf74';
-            ctx.fillRect(-7, -29, 4, 10);
-        }
-        disc(16, '#0a1a38');
-        disc(14, '#ffcf58');
-        disc(11, '#008c99');
-        ctx.restore();
-    }
-
-    // ===== 固定高光＋金屬軸心（不旋轉，最上層） =====
-    drawBeyGloss() {
-        const r = this.radius;
-        ctx.save();
-        ctx.translate(this.x, this.y);
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        // 斜向玻璃反光
-        ctx.save();
-        ctx.rotate(-0.5);
-        const gloss = ctx.createLinearGradient(0, -r, 0, r * 0.2);
-        gloss.addColorStop(0, 'rgba(255,255,255,0.28)');
-        gloss.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = gloss;
-        ctx.beginPath();
-        ctx.ellipse(0, -r * 0.42, r * 0.62, r * 0.26, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-        // 金屬軸心
-        const hub = Math.max(9, r * 0.3);
-        ctx.beginPath();
-        ctx.arc(0, 0, hub, 0, Math.PI * 2);
-        ctx.fillStyle = '#2b2f38';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.stroke();
-        const hubIn = ctx.createRadialGradient(-2, -3, 1, 0, 0, hub * 0.8);
-        hubIn.addColorStop(0, '#ffffff');
-        hubIn.addColorStop(0.45, '#c9ced8');
-        hubIn.addColorStop(1, '#6b7280');
-        ctx.beginPath();
-        ctx.arc(0, 0, hub * 0.78, 0, Math.PI * 2);
-        ctx.fillStyle = hubIn;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(0, 0, hub * 0.34, 0, Math.PI * 2);
-        ctx.fillStyle = this.color;
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-        ctx.stroke();
-        // 軸心高光點
-        ctx.beginPath();
-        ctx.arc(-hub * 0.18, -hub * 0.28, hub * 0.12, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.95)';
-        ctx.fill();
-        ctx.restore();
-    }
-    
-    // 顏色加深工具
-    darkenColor(color, amount) {
-        const hex = color.replace('#', '');
-        const r = Math.max(0, parseInt(hex.substr(0, 2), 16) - amount);
-        const g = Math.max(0, parseInt(hex.substr(2, 2), 16) - amount);
-        const b = Math.max(0, parseInt(hex.substr(4, 2), 16) - amount);
-        return `rgb(${r},${g},${b})`;
+        super.update(dt, opponent);
+        this.rotation += dt * (0.12 + 0.35 * this.spin / this.maxSpin);
+        this.trail.unshift({x:this.x-450, z:this.y-350, boost:SimCore.boosted(this)});
+        if (this.trail.length > 12) this.trail.pop();
     }
 }
 
@@ -533,117 +277,13 @@ function drawParticles() {
     ctx.globalAlpha = 1;
 }
 
-// ==================== 碰撞偵測 ====================
-function checkCollision(b1, b2) {
-    if (!b1.active || !b2.active) return false;
-    if (!b1.launched || !b2.launched) return false;
-    if (b1.collisionCooldown > 0 || b2.collisionCooldown > 0) return false;
-    
-    const dx = b2.x - b1.x;
-    const dy = b2.y - b1.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
-    const minDistance = b1.radius + b2.radius;
-    
-    if (distance < minDistance) {
-        // 計算碰撞法線
-        const nx = dx / distance;
-        const ny = dy / distance;
-        
-        // 分離陀螺
-        const overlap = minDistance - distance;
-        b1.x -= nx * overlap * 0.5;
-        b1.y -= ny * overlap * 0.5;
-        b2.x += nx * overlap * 0.5;
-        b2.y += ny * overlap * 0.5;
-        
-        // 計算相對速度
-        const dvx = b1.vx - b2.vx;
-        const dvy = b1.vy - b2.vy;
-        const dvn = dvx * nx + dvy * ny;
-        
-        // 只有正在靠近時才處理碰撞
-        if (dvn > 0) {
-            // --- 判定攻擊方（速度快者為主動攻擊）---
-            const s1 = Math.sqrt(b1.vx * b1.vx + b1.vy * b1.vy);
-            const s2 = Math.sqrt(b2.vx * b2.vx + b2.vy * b2.vy);
-            const speedDiff = s1 - s2;
-            // 速度差越大，攻擊方優勢越大；差太小視為互撞
-            const attacker = Math.abs(speedDiff) < 1.5 ? null : (speedDiff > 0 ? b1 : b2);
-            const defender = attacker === b1 ? b2 : (attacker === b2 ? b1 : null);
-            const impact = Math.abs(dvn);
-            // --- 隨機彈性：每次碰撞彈性都不同 ---
-            const restitution = 0.7 + Math.random() * 0.35;
-            const impulse = dvn * restitution;
-            
-            b1.vx -= impulse * nx;
-            b1.vy -= impulse * ny;
-            b2.vx += impulse * nx;
-            b2.vy += impulse * ny;
-
-            // --- 主動攻擊加成：被攻擊方承受更強後推力（依陀螺特性修正）---
-            if (defender) {
-                const advantage = Math.min(2.0, 1 + Math.abs(speedDiff) * 0.12);
-                const dirSign = defender === b2 ? 1 : -1;
-                const knockMult = (1 - defender.stats.knockbackResist) * attacker.stats.attackMult;
-                const extraPush = impact * 0.1375 * advantage * knockMult * (0.8 + Math.random() * 0.5);
-                defender.vx += nx * extraPush * dirSign;
-                defender.vy += ny * extraPush * dirSign;
-                // 攻擊方小幅後座，保持衝勢
-                attacker.vx -= nx * impact * 0.12 * dirSign;
-                attacker.vy -= ny * impact * 0.12 * dirSign;
-            }
-            
-            // --- 碰撞後隨機偏轉：避免每次都走同路線 ---
-            const jitterAngle = (Math.random() - 0.5) * 0.5;
-            const cosJ = Math.cos(jitterAngle), sinJ = Math.sin(jitterAngle);
-            [[b1], [b2]].forEach(([b]) => {
-                const vx = b.vx, vy = b.vy;
-                b.vx = vx * cosJ - vy * sinJ;
-                b.vy = vx * sinJ + vy * cosJ;
-                // 隨機小幅速度加減
-                const randKick = 0.85 + Math.random() * 0.4;
-                b.vx *= randKick;
-                b.vy *= randKick;
-            });
-
-            // 根據碰撞強度損失旋轉值（攻擊方損耗小、被攻擊方損耗大 + 隨機浮動，再乘陀螺攻防）
-            const randSpin = 0.8 + Math.random() * 0.6;
-            if (defender) {
-                defender.spin -= impact * (0.6 + Math.random() * 0.3) * randSpin * attacker.stats.attackMult * defender.stats.defenseMult;
-                attacker.spin -= impact * (0.22 + Math.random() * 0.15) * randSpin * attacker.stats.defenseMult;
-                // 被攻擊方操控不穩定，混亂時間與衝擊成正比
-                defender.wobble = (35 + impact * 5 + Math.random() * 20) * (1 - defender.stats.wobbleResist);
-                attacker.wobble = Math.max(attacker.wobble, 8 * (1 - attacker.stats.wobbleResist * 0.5));
-            } else {
-                const spinLoss = impact * 0.5 * randSpin;
-                b1.spin -= spinLoss * b2.stats.attackMult * b1.stats.defenseMult;
-                b2.spin -= spinLoss * b1.stats.attackMult * b2.stats.defenseMult;
-                b1.wobble = Math.max(b1.wobble, (12 + Math.random() * 10) * (1 - b1.stats.wobbleResist));
-                b2.wobble = Math.max(b2.wobble, (12 + Math.random() * 10) * (1 - b2.stats.wobbleResist));
-            }
-            
-            // 設定碰撞冷卻（帶隨機，避免固定節奏連撞）
-            b1.collisionCooldown = 8 + Math.random() * 6;
-            b2.collisionCooldown = 8 + Math.random() * 6;
-            
-            // 撞擊火花 burst：火星＋火線＋衝擊環＋命中閃光＋小震屏
-            const midX = (b1.x + b2.x) / 2;
-            const midY = (b1.y + b2.y) / 2;
-            if (typeof createCollisionBurst === 'function') {
-                try { createCollisionBurst(midX, midY, impact, b1, b2); } catch (e) {
-                    createParticles(midX, midY, '#ffcc00', 8);
-                }
-            } else {
-                const sparkBase = Math.floor(impact * (0.7 + Math.random() * 0.8));
-                createParticles(midX, midY, '#ffcc00', sparkBase);
-                createParticles(midX, midY, b1.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
-                createParticles(midX, midY, b2.color, Math.floor(sparkBase / 2) + Math.floor(Math.random() * 4));
-            }
-            
-            return true;
-        }
-    }
-    return false;
+function checkCollision(a,b) {
+    const speed = Math.hypot(a.vx-b.vx,a.vy-b.vy);
+    const boosted = SimCore.boosted(a) || SimCore.boosted(b);
+    if (!SimCore.collide(a,b)) return;
+    const p = stadium.project({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+    createCollisionBurst(p.x,p.y,speed,a,b);
+    if (boosted) createFlash(p.x,p.y,60,'rgba(94,245,255,0.9)');
 }
 
 // ==================== AI 系統 ====================
@@ -779,7 +419,7 @@ class AIController {
     update(dt) {
         const b = this.beyblade;
         const t = this.target;
-        if (!b.active || !b.launched) return;
+        if (!b.active || !b.launched || SimCore.locked(b)) return;
         if (!t.active) return;
 
         this.strategyTimer -= dt;
@@ -821,12 +461,6 @@ let player2 = null;
 let aiController = null;
 
 
-// 發射系統（來回跑動的計量表：時機決定力道，力道決定初速+旋轉值）
-let launchPower = 0;
-let launchAngle = 0;
-let isCharging = false;
-let chargeDir = 1; // 1 往上、-1 往下，製造時機壓力
-let currentLauncher = 1; // 1 或 2
 
 // 按鍵狀態
 const keys = {};
@@ -841,7 +475,7 @@ const hud = document.getElementById('hud');
 
 const launchTitle = document.getElementById('launch-title');
 const launchInstruction = document.getElementById('launch-instruction');
-const powerBar = document.getElementById('power-bar');
+const meters = [document.getElementById('charge1'), document.getElementById('charge2')];
 
 const p1Spin = document.getElementById('p1-spin');
 const p2Spin = document.getElementById('p2-spin');
@@ -866,7 +500,7 @@ function updateBeyLabels() {
     function label(b, key, el) {
         const skill = b.stats.ability;
         const ready = distance <= skill.range;
-        const state = b.pulse > 0 ? '發動！' : b.cooldown > 0 ? Math.ceil(b.cooldown / 60) + '秒' : ready ? '就緒' : '靠近';
+        const state = b.orbit ? "環盤加速" : b.dive > 0 ? "強襲" : b.pulse > 0 ? '發動！' : b.cooldown > 0 ? Math.ceil(b.cooldown / 60) + '秒' : ready ? '就緒' : '靠近';
         const text = b.typeName + ' [' + key + '] ' + skill.name + ' · ' + state;
         if (el.textContent !== text) el.textContent = text;
         el.style.color = ready && !b.cooldown ? '#60ffbc' : '#ffdc74';
@@ -891,14 +525,8 @@ function startGame(mode) {
 }
 
 function startRound() {
-    player1 = new Beyblade(150, canvas.height / 2, pickers[0].value, 1);
-    player2 = new Beyblade(canvas.width - 150, canvas.height / 2, pickers[gameMode === 'pve' ? 0 : 1].value, 2);
-    
-    // 設定發射位置和角度
-    player1.launchX = 150;
-    player1.launchY = canvas.height / 2;
-    player2.launchX = canvas.width - 150;
-    player2.launchY = canvas.height / 2;
+    player1 = new Beyblade(240,350,pickers[0].value,1);
+    player2 = new Beyblade(660,350,pickers[gameMode === 'pve' ? 0 : 1].value,2);
     
     if (gameMode === 'pve') {
         aiController = new AIController(player2, player1);
@@ -913,59 +541,53 @@ function startRound() {
     
     // 開始發射階段
     currentState = GameState.LAUNCH;
-    currentLauncher = 1;
-    launchPower = 0;
-    chargeDir = 1;
-    isCharging = false;
-    
+    charging.fill(null);
+    powers[0] = 75;
+    powers[1] = gameMode === 'pve' ? 78 + Math.random()*19 : 75;
+    pendingResult = null;
+    accumulator = 0;
+    launchInstruction.textContent = gameMode === 'pve'
+        ? '空白鍵蓄力 · 放開鎖定力道 · 倒數結束同步發射'
+        : '玩家 1 空白鍵  /  玩家 2 Enter · 按住蓄力，放開鎖定';
+    stadium.render([player1,player2],1,powers,0,performance.now());
+    launchStart = performance.now();
     showScreen(launchScreen);
     hud.classList.remove('hidden');
     updateScoreDisplay();
     updateBeyLabels();
     updateSpinBars();
-    updateLaunchScreen();
+    updateLaunch(launchStart);
 }
 
-function updateLaunchScreen() {
-    if (currentLauncher === 1) {
-        launchTitle.textContent = `🔵 玩家 1「${player1.typeName}」準備發射！`;
-        launchInstruction.textContent = '按住 空白鍵 蓄力，在高能量區放開！能量越高越快越持久';
-    } else {
-        if (gameMode === 'pve') {
-            launchTitle.textContent = `🤖 AI「${player2.typeName}」準備發射！`;
-            launchInstruction.textContent = 'AI 即將發射...';
-        } else {
-            launchTitle.textContent = `🔴 玩家 2「${player2.typeName}」準備發射！`;
-            launchInstruction.textContent = '按住 Enter 蓄力，在高能量區放開！能量越高越快越持久';
+function updateLaunch(now) {
+    const elapsed = Math.max(0,Math.min(3000,now-launchStart));
+    launchTitle.textContent = Math.max(1,Math.ceil((3000-elapsed)/1000));
+    meters.forEach((meter,i)=>{
+        if (charging[i] !== null) {
+            const phase = (launchStart+elapsed-charging[i])/700;
+            powers[i] = 50 + 50*(1-Math.abs(phase%2-1));
         }
-    }
-    powerBar.style.width = '0%';
-}
-
-function startPlaying() {
+        meter.value = powers[i];
+    });
+    if (elapsed < 3000) return;
+    player1.launch(powers[0],0);
+    player2.launch(powers[1],Math.PI);
     currentState = GameState.PLAYING;
     showScreen(null);
 }
 
-function endRound(winner) {
+function endRound({winner,points}) {
     currentState = GameState.ROUND_END;
-    
-    if (winner === 1) {
-        scores.p1++;
-        document.getElementById('round-result').textContent = '🔵 玩家 1 獲勝！';
-    } else if (winner === 2) {
-        scores.p2++;
-        const winnerName = gameMode === 'pve' ? 'AI' : '玩家 2';
-        document.getElementById('round-result').textContent = `🔴 ${winnerName} 獲勝！`;
-    } else {
-        document.getElementById('round-result').textContent = '🤝 平手！';
-    }
-    
+    if (winner) scores['p'+winner] += points;
+    const name = winner === 1 ? '玩家 1' : gameMode === 'pve' ? 'AI' : '玩家 2';
+    const detail = winner ? name + (points === 2 ? ' 擊飛對手 +2' : ' 對手停轉 +1') : '同時出局 · 平手不計分';
+    document.getElementById('round-result').textContent = detail;
+    document.getElementById('finish-detail').textContent = detail;
     document.getElementById('round-score').textContent = `比分：${scores.p1} - ${scores.p2}`;
     updateScoreDisplay();
     
     // 檢查遊戲是否結束
-    if (scores.p1 >= WINS_NEEDED || scores.p2 >= WINS_NEEDED) {
+    if (scores.p1 >= WIN_SCORE || scores.p2 >= WIN_SCORE) {
         endGame();
     } else {
         showScreen(roundEndScreen);
@@ -993,7 +615,7 @@ function endGame() {
 function updateScoreDisplay() {
     p1Score.textContent = scores.p1;
     p2Score.textContent = scores.p2;
-    roundNumberDisplay.textContent = `第 ${roundNumber} 回合`;
+    roundNumberDisplay.textContent = `第 ${roundNumber} 回合 · 先得 4 分`;
 }
 
 function updateSpinBars() {
@@ -1008,108 +630,7 @@ function updateSpinBars() {
     }
 }
 
-// ==================== 繪製競技場 ====================
-function drawArena() {
-    // 暗角＋同心紋：襯托陀螺主體
-    ctx.save();
-    const vg = ctx.createRadialGradient(
-        canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.35,
-        canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.72
-    );
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.35)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    //  faint 同心圈
-    ctx.strokeStyle = 'rgba(120,200,255,0.10)';
-    ctx.lineWidth = 1.5;
-    [140, 200, 260].forEach(rr => {
-        ctx.beginPath();
-        ctx.arc(canvas.width / 2, canvas.height / 2, rr, 0, Math.PI * 2);
-        ctx.stroke();
-    });
-    ctx.restore();
-    // 競技場邊界（雙線＋外發光）
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,170,255,0.8)';
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = 'rgba(0, 170, 255, 0.55)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(140,220,255,0.25)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
-    
-    // 中心圓
-    ctx.beginPath();
-    ctx.arc(canvas.width / 2, canvas.height / 2, 80, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 204, 0, 0.3)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    
-    // 中心點
-    ctx.beginPath();
-    ctx.arc(canvas.width / 2, canvas.height / 2, 5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255, 204, 0, 0.5)';
-    ctx.fill();
-    
-    // 發射區標示
-    ctx.fillStyle = 'rgba(0, 136, 255, 0.1)';
-    ctx.beginPath();
-    ctx.arc(150, canvas.height / 2, 50, 0, Math.PI * 2);
-    ctx.fill();
-    
-    ctx.fillStyle = 'rgba(255, 68, 68, 0.1)';
-    ctx.beginPath();
-    ctx.arc(canvas.width - 150, canvas.height / 2, 50, 0, Math.PI * 2);
-    ctx.fill();
-}
 
-// 發射箭頭：長度跟著蓄力即時變化，讓計量表有感
-function drawLaunchArrow(x, y, angle, color, power, isActiveTurn) {
-    const len = isActiveTurn ? (40 + power * 0.8) : 40;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(45, 0);
-    ctx.lineTo(45 + len, 0);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = isActiveTurn ? 5 : 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(45 + len, 0);
-    ctx.lineTo(45 + len - 10, -8);
-    ctx.lineTo(45 + len - 10, 8);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.restore();
-}
-
-// ==================== 繪製發射畫面 ====================
-// 注意：競技場與粒子由 gameLoop 繪製，這裡只繪製陀螺與方向指示
-function drawLaunchScreen() {
-    // 繪製陀螺（已發射也要繪製，否則先發射的一方會隱形）
-    if (player1) {
-        player1.draw();
-        if (!player1.launched) {
-            const active = currentLauncher === 1;
-            drawLaunchArrow(player1.x, player1.y, 0, '#00ccff', active && isCharging ? launchPower : 0, active);
-        }
-    }
-    
-    if (player2) {
-        player2.draw();
-        if (!player2.launched) {
-            const active = currentLauncher === 2;
-            drawLaunchArrow(player2.x, player2.y, Math.PI, '#ff8844', active && isCharging ? launchPower : 0, active);
-        }
-    }
-}
-
-// ==================== 雙人對戰控制 ====================
 function applyControl(b, up, down, left, right, dt, acceleration) {
     // 被撞混亂時操控大幅下降 + 隨機打滑（各陀螺抗混亂不同：持久最穩、攻擊最飄）
     let acc = acceleration;
@@ -1138,11 +659,11 @@ function limitSpeed(b, factor = 1) {
 function handlePlayerInput(dt) {
     if (currentState !== GameState.PLAYING) return;
 
-    if (player1.active && player1.launched) {
+    if (player1.active && player1.launched && !SimCore.locked(player1)) {
         applyControl(player1, keys.KeyW, keys.KeyS, keys.KeyA, keys.KeyD, dt, player1.stats.accel * PLAYER_SPEED_FACTOR);
         limitSpeed(player1, PLAYER_SPEED_FACTOR);
     }
-    if (gameMode === 'pvp' && player2.active && player2.launched) {
+    if (gameMode === 'pvp' && player2.active && player2.launched && !SimCore.locked(player2)) {
         applyControl(player2, keys.ArrowUp, keys.ArrowDown, keys.ArrowLeft, keys.ArrowRight, dt, player2.stats.accel * PLAYER_SPEED_FACTOR);
         limitSpeed(player2, PLAYER_SPEED_FACTOR);
     }
@@ -1292,79 +813,47 @@ function drawAbility(b, target) {
     ctx.restore();
 }
 
+function stepBattle() {
+    handlePlayerInput(1);
+    if (aiController) {
+        aiController.update(1);
+        castAbility(player2,player1);
+    }
+    player1.update(1,player2);
+    player2.update(1,player1);
+    checkCollision(player1,player2);
+    updateParticles(1);
+    return SimCore.result(player1,player2);
+}
+
 function gameLoop(timestamp) {
-    const dt = Math.min((timestamp - lastTime) / 16.67, 2); // 正規化到 60FPS
+    const elapsed = Math.max(0,timestamp-lastTime);
     lastTime = timestamp;
-    
-    // 清除畫布
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // 撞擊小震屏（只在 PLAYING 有 shake 值）
-    let shakeApplied = false;
-    if (typeof screenShake !== 'undefined' && screenShake.t > 0 && currentState === GameState.PLAYING) {
-        const m = Math.min(1, screenShake.t / 4) * (screenShake.mag || 0);
-        const dx = (Math.random() - 0.5) * 2 * m;
-        const dy = (Math.random() - 0.5) * 2 * m;
-        ctx.save();
-        ctx.translate(dx, dy);
-        shakeApplied = true;
-    }
-    
-    // 繪製競技場
-    drawArena();
-    
-    if (currentState === GameState.LAUNCH) {
-        // 發射階段凍結陀螺：先發射的一方不再移動/耗損，等雙方都發射才一起開始，保證公平
-        // 更新粒子
-        updateParticles(dt);
-        
-        drawLaunchScreen();
-        drawParticles();
-        updateSpinBars();
-    } else if (currentState === GameState.PLAYING) {
-        // 處理玩家輸入
-        handlePlayerInput(dt);
-        if (aiController) {
-            aiController.update(dt);
-            castAbility(player2, player1);
+    const launching = currentState === GameState.LAUNCH;
+    if (launching) updateLaunch(timestamp);
+    if (launching || currentState === GameState.PLAYING) {
+        if (!launching && !pendingResult) {
+            accumulator += Math.min(8,elapsed*0.06);
+            while (accumulator >= 1 && !pendingResult) {
+                pendingResult = stepBattle();
+                accumulator--;
+                if (pendingResult) finishStart = timestamp;
+            }
         }
-        
-        // 更新陀螺（人類與 AI 都是先加速度、再統一物理更新，完全公平）
-        player1.update(dt, player2);
-        player2.update(dt, player1);
-
-        checkCollision(player1, player2);
-        
-        // 更新粒子
-        updateParticles(dt);
-        
-        // 繪製陀螺
-        drawAbility(player1, player2);
-        drawAbility(player2, player1);
-        player1.draw();
-        player2.draw();
+        const lift = Math.max(0,Math.min(1,(launchStart+3250-timestamp)/250));
+        const flight = pendingResult ? Math.min(1,(timestamp-finishStart)/560) : 0;
+        stadium.render([player1,player2],lift,powers,flight,timestamp);
+        ctx.clearRect(0,0,900,700);
+        const a = {...player1,...stadium.project(player1)};
+        const b = {...player2,...stadium.project(player2)};
+        drawAbility(a,b);
+        drawAbility(b,a);
         drawParticles();
-        
-        // 更新 HUD
+        const shake = screenShake.t > 0 && !pendingResult ? screenShake.mag*Math.min(1,screenShake.t/6) : 0;
+        stadiumCanvas.style.transform = shake ? 'translateY(' + Math.sin(timestamp)*shake + 'px)' : '';
         updateSpinBars();
-        
-        // 檢查勝負（只看 spin 是否歸零；靜止不再判負）
-        const p1Dead = !player1.active && player1.spin <= 0;
-        const p2Dead = !player2.active && player2.spin <= 0;
-        if (p1Dead && p2Dead) {
-            // 同時出局：旋轉值高者勝，同值則平手
-            if (player1.spin > player2.spin) endRound(1);
-            else if (player2.spin > player1.spin) endRound(2);
-            else endRound(0);
-        } else if (p1Dead) {
-            endRound(2);
-        } else if (p2Dead) {
-            endRound(1);
-        }
+        if (flight >= 1) endRound(pendingResult);
     }
-
-    if (shakeApplied) ctx.restore();
-    
     requestAnimationFrame(gameLoop);
 }
 
@@ -1372,80 +861,28 @@ function gameLoop(timestamp) {
 const GAME_KEYS = ['KeyF', 'KeyG', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 window.addEventListener('blur', () => {
     for (const code of GAME_KEYS) keys[code] = false;
-    isCharging = false;
+    charging.fill(null);
 });
 document.addEventListener('keydown', (e) => {
     if (GAME_KEYS.includes(e.code)) e.preventDefault();
     keys[e.code] = true;
-    if (e.repeat) return;
+    if (e.repeat || pendingResult) return;
     if (currentState === GameState.PLAYING) {
         if (e.code === 'KeyF') castAbility(player1, player2);
         if (gameMode === 'pvp' && e.code === 'KeyG') castAbility(player2, player1);
     }
     
-    // 發射蓄力
-    if (currentState === GameState.LAUNCH && !isCharging) {
-        if (currentLauncher === 1 && e.code === 'Space') {
-            launchPower = 0; chargeDir = 1; isCharging = true;
-        } else if (currentLauncher === 2 && e.code === 'Enter' && gameMode === 'pvp') {
-            launchPower = 0; chargeDir = 1; isCharging = true;
-        }
+    if (currentState === GameState.LAUNCH) {
+        const i = e.code === 'Space' ? 0 : e.code === 'Enter' && gameMode === 'pvp' ? 1 : -1;
+        if (i >= 0) charging[i] = performance.now();
     }
 });
 
-document.addEventListener('keyup', (e) => {
+document.addEventListener('keyup', e => {
     keys[e.code] = false;
-    
-    // 發射陀螺（力道 = 初速 + 旋轉值；85 以上為完美發射，給額外火花）
-    if (currentState === GameState.LAUNCH && isCharging) {
-        if (currentLauncher === 1 && e.code === 'Space') {
-            const isPerfect = launchPower >= 85;
-            player1.launch(launchPower, 0); // 向右發射
-            if (isPerfect) {
-                createParticles(player1.x, player1.y, '#ffcc00', 20);
-                launchInstruction.textContent = '✨ 完美發射！';
-            }
-            isCharging = false;
-            launchPower = 0;
-            chargeDir = 1;
-            
-            // 輪到玩家 2
-            currentLauncher = 2;
-            updateLaunchScreen();
-            
-            // AI 模式：自動發射 AI
-            if (gameMode === 'pve') {
-                setTimeout(() => {
-                    if (currentState === GameState.LAUNCH && currentLauncher === 2) {
-                        const aiPower = 60 + Math.random() * 30;
-                        player2.launch(aiPower, Math.PI); // 向左發射
-                        setTimeout(startPlaying, 500);
-                    }
-                }, 1000);
-            }
-        } else if (currentLauncher === 2 && e.code === 'Enter' && gameMode === 'pvp') {
-            const isPerfect = launchPower >= 85;
-            player2.launch(launchPower, Math.PI); // 向左發射
-            if (isPerfect) {
-                createParticles(player2.x, player2.y, '#ffcc00', 20);
-            }
-            isCharging = false;
-            launchPower = 0;
-            chargeDir = 1;
-            startPlaying();
-        }
-    }
+    if (e.code === 'Space') charging[0] = null;
+    if (e.code === 'Enter') charging[1] = null;
 });
-
-// 蓄力更新（來回跑動，考驗放開時機；不再是按越久越強）
-setInterval(() => {
-    if (isCharging && currentState === GameState.LAUNCH) {
-        launchPower += chargeDir * 3.5;
-        if (launchPower >= 100) { launchPower = 100; chargeDir = -1; }
-        if (launchPower <= 0) { launchPower = 0; chargeDir = 1; }
-        powerBar.style.width = `${launchPower}%`;
-    }
-}, 16);
 
 // 按鈕事件（點擊後 blur，避免 Space/Enter 重複觸發按鈕）
 document.getElementById('btn-pvp').addEventListener('click', (e) => { e.currentTarget.blur(); startGame('pvp'); });
