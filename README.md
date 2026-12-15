@@ -89,4 +89,4 @@ Issues and PRs are welcome — new beys, arenas, sound, mobile touch controls, E
 
 ## 📜 License
 
-No license chosen yet. Until one is added, please treat this as all-rights-reserved — you're free to play and look around, but ask before reusing the code or art.
+MIT — you're free to play, fork, and reuse. See [LICENSE](LICENSE) for details.
